@@ -1,0 +1,67 @@
+-- Original bounded PUP AF1 route; later AF chain intentionally separate.
+local revision='ed41f351f63b24e015059c5a58f1c29eb3f198ac'
+local base='https://github.com/phoenixffxi/Phoenix/blob/'..revision..'/'
+return {
+ ['128:27']={name='The Wayward Automaton',category='Aht Urhgan',repeatable=false,
+  prerequisites={'No Strings Attached completed; Puppetmaster main job at the AF1 requirement (default level 40).','Arrange travel to Nashmau and the Caedarva Mire quest target, suitable battle help, and Inventory room for Turbo Animator.'},
+  reward_summary='Turbo Animator.',
+  warnings={'Talk to Dnegan before examining the Caedarva Mire ???. The active quest alone is not enough to spawn the toad.','Defeating Caedarva Toad and examining the ??? afterward are separate requirements. Return to the target after obtaining your own defeat credit.','Fresh first-clear acceptance and the final completed-journal check are mapped. Travel, dialogue, spawning, defeat credit, recovery scene and reward are manual; the journal does not prove Turbo Animator was received.'},
+  source={url=base..'scripts/zones/Aht_Urhgan_Whitegate/npcs/Iruki-Waraki.lua',revision=revision,checked='2026-10-31',confidence='Pinned current public live-branch NPC/mob handlers and runtime placement reviewed; live deployment and gameplay untested.',
+   note='Iruki774 setsProgress1/begins;Dnegan289finish sets2. Caedarvaqm9 active+Progress2:ifNMflag>=1 starts14,otherwise absentNM spawns. Toaddeath only active/Progress2/NMflag0 setsflag1;doesnotsetProgress3. qm9scene14finish sets3 andresetsNMflag. Iruki776 completeQuest rewardsTurboAnimator andclearsProgress onlyonsuccess. Laterartifactquests arenotpartofthisguide.',
+   additional_urls={base..'scripts/zones/Nashmau/npcs/Dnegan.lua',base..'scripts/zones/Caedarva_Mire/npcs/qm9.lua',base..'scripts/zones/Caedarva_Mire/mobs/Caedarva_Toad.lua',base..'data/zones/aht_urhgan_whitegate/npcs.yaml',base..'data/zones/nashmau/npcs.yaml',base..'data/zones/caedarva_mire/npcs.yaml',base..'scripts/globals/npc_util.lua'}},
+  steps={
+   {id='accept',title='Accept Iruki-Waraki’s request',zone='Aht Urhgan Whitegate',zone_id=50,where='Iruki-Waraki; x 101.329 / y -5.999 / z -29.042',text='After No Strings Attached, speak to Iruki-Waraki as Puppetmaster at the AF1 level requirement. Finish the opening conversation and confirm the quest is active.',complete_when='The Wayward Automaton is active.'},
+   {id='dnegan',title='Ask Dnegan in Nashmau',zone='Nashmau',zone_id=53,where='Dnegan; x 29.500 / y -5.999 / z 56',text='Travel to Nashmau, speak to Dnegan and finish his conversation. This opens the Caedarva Mire encounter.',complete_when='Dnegan’s required conversation is finished.'},
+   {id='spawn',title='Examine the Caedarva ???',zone='Caedarva Mire',zone_id=79,where='Quest ???; x 128.882 / y 1.407 / z -631.431',text='Reach this target after speaking with Dnegan. Prepare your group, then examine it to spawn Caedarva Toad. If the NM is already present, do not assume another spawn succeeded.',complete_when='Caedarva Toad has spawned for this encounter.'},
+   {id='defeat',title='Defeat Caedarva Toad',zone='Caedarva Mire',zone_id=79,where='Near the quest ???',text='Defeat Caedarva Toad with credit for your own active quest. The defeat does not finish the recovery scene or enable the final reward by itself.',complete_when='Caedarva Toad defeat credit is recorded for this quest.'},
+   {id='recover',title='Examine the ??? again',zone='Caedarva Mire',zone_id=79,where='Same quest ???',text='After the credited defeat, examine the same ??? again and finish the automaton recovery scene before returning to Whitegate.',complete_when='The post-defeat recovery scene has finished.'},
+   {id='reward',title='Receive Turbo Animator',zone='Aht Urhgan Whitegate',zone_id=50,where='Iruki-Waraki',text='Return with Inventory room and finish Iruki-Waraki’s reward conversation. Verify Turbo Animator. If the item cannot be delivered, free room and speak to him again; do not count an unsuccessful reward scene as completion.',complete_when='Turbo Animator has been received.'},
+   {id='complete',title='Confirm quest completion',zone='Aht Urhgan Whitegate',zone_id=50,where='Quest journal',text='Confirm The Wayward Automaton is completed. This historical record does not replace checking the reward in your Inventory.',complete_when='The Wayward Automaton is in completed quests.'},
+  },
+ },
+ ['128:28']={
+  name='Operation Teatime',category='Aht Urhgan',repeatable=false,
+  reward_summary='Puppetry Churidars (Puppetmaster level 52).',
+  prerequisites={
+   'Finish No Strings Attached and The Wayward Automaton. Start on Puppetmaster main at the server’s AF2 offer level (default 50).',
+   'Bring one regular Chai and one Sleeping Potion for Iruki-Waraki. For the usual Arrapago Reef route, carry a Lamian Fang Key or arrange a gate opener. Leave one main Inventory slot for the reward.',
+  },
+  level_note='The AF2 offer uses the configurable Puppetmaster main level gate (default 50); the equipment is level 52. The reviewed later handlers do not require Puppetmaster main.',
+  warnings={
+   'At Dnegan, invite Yafahb to tea rather than asking about the automaton. If the scene ends without success, retry on the next Vana’diel day; the source does not request another food trade.',
+   'If Dnegan gives ordinary dialogue after the food was consumed, first check whether a failed tea attempt is still waiting for the next Vana’diel day. Otherwise, you can try logging out and back in once before talking to him again. This retry is not live-verified. Do not hand over the food again.',
+   'The Caedarva target is in the section reached through Arrapago Reef. This is not the Wayward Automaton toad target. Bring travel protection and a return plan; the map and route are references, not live-tested navigation.',
+  },
+  source={
+   url='https://github.com/phoenixffxi/Phoenix/blob/live/scripts/zones/Aht_Urhgan_Whitegate/npcs/Iruki-Waraki.lua',
+   revision='Public Phoenix live branch; beta NPC chain cross-checked',checked='2026-11-23',
+   confidence='Public opening, hand-in, outcome and close verified in source; choice labels and route references corroborated, not live-tested.',
+   note='Iruki events 778/780 write OperationTeaTimeProgress. Dnegan uses OperationTeatimeProgress, event 290 option 0 sets next-day retry and option 1 writes 3. Caedarva qm10 uses Dnegan’s spelling and event 15 closes after item delivery. Persisted char_vars is case-insensitive; the native in-memory cache keys are not. Fresh login is a conditional retry, not a tested fix.',
+   additional_urls={
+    'https://github.com/phoenixffxi/Phoenix/blob/live/scripts/zones/Nashmau/npcs/Dnegan.lua',
+    'https://github.com/phoenixffxi/Phoenix/blob/live/scripts/zones/Caedarva_Mire/npcs/qm10.lua',
+    'https://github.com/phoenixffxi/Phoenix/blob/live/scripts/zones/Aht_Urhgan_Whitegate/npcs/Fayeewah.lua',
+    'https://wiki.phoenix-xi.com/Artifact_Armor',
+    'https://pegasusxi.com/wiki/Operation_Teatime',
+    'https://github.com/miguelstrife/Electron-FFXI-Atlas/blob/main/data/zonesWithMaps.json#L7727-L7752',
+   },
+  },
+  steps={
+   {id='accept',title='Accept Iruki-Waraki’s AF2 request',zone='Aht Urhgan Whitegate',zone_id=50,where='Iruki-Waraki (K-9), Way of the Devout',
+    text='With No Strings Attached and The Wayward Automaton completed, speak to Iruki-Waraki on Puppetmaster main at the AF2 offer level (default 50). Finish his new scene and confirm Operation Teatime is Active before handing over food.',
+    complete_when='Operation Teatime is Active in your game journal.'},
+   {id='tea-trade',title='Trade a regular Chai and a Sleeping Potion',zone='Aht Urhgan Whitegate',zone_id=50,where='Iruki-Waraki (K-9)',
+    text='Bring one regular Chai (not Chai +1) and one Sleeping Potion. Fayeewah in Whitegate sells regular Chai. Trade just those two items together to Iruki-Waraki and finish the scene sending you to Nashmau.',
+    complete_when='You finished Iruki-Waraki’s hand-in scene and were sent to Nashmau.'},
+   {id='dnegan',title='Complete the tea scene with Dnegan',zone='Nashmau',zone_id=53,where='Dnegan (H-6), upstairs',
+    text='Speak to Dnegan. In the reference dialogue, invite Yafahb to tea, choose either drink, then select the cup with the suspicious vapour. Finish the scene where the automaton runs off. If the scene ends early, try Dnegan again on the next Vana’diel day without repeating the hand-in.',
+    complete_when='The successful Nashmau tea scene ended with the automaton running away.'},
+   {id='reach-mire',title='Reach the far side of Caedarva Mire through Arrapago Reef',zone='Arrapago Reef',zone_id=54,where='Reef Map 1; first Iron Gate J-10, tunnel exit near J-6',
+    text='For the usual walk, enter Arrapago Reef from Caedarva Mire (I-6). Pass the first Iron Gate (J-10) with a Lamian Fang Key or a gate opener, then head through the tunnel toward the Caedarva Mire exit near J-6. Follow the southern fork of the reference tunnel route. The key is for the door, not a quest hand-in.',
+    complete_when='You have reached the Caedarva Mire section beyond the reef tunnel.'},
+   {id='complete',title='Find the automaton and close Operation Teatime',zone='Caedarva Mire',zone_id=79,where='??? by the tree, Map 1 near K-5/K-6; source x473, y-31, z75',
+    text='After the successful tea scene, keep one free slot in main Inventory and examine the ??? by the tree. Finish the scene here. If the reward cannot be delivered, make room and examine the same ??? again. No return to Iruki-Waraki is needed for Operation Teatime; check the Puppetry Churidars separately.',
+    complete_when='Operation Teatime is in Completed in your game journal.'},
+  },
+ },
+}

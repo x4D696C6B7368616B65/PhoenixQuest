@@ -1,0 +1,75 @@
+-- Isolated source research only; changed user project reconciliation pending.
+return {
+    ["112:96"] = {
+        ["name"] = "Bombs Away",
+        ["category"] = "Other Areas",
+        ["repeatable"] = true,
+        ["reward_summary"] = "One chunk of Shu’Meyo Salt per successful exact-two-core handover",
+        ["prerequisites"] = {
+            "Reach Buffalostalker Dodzbraz in Uleguerand Range",
+            "Two Cluster Cores per turn-in; reserve Inventory capacity for the salt",
+            "Accept the quest through the NPC’s initial dialogue before trading",
+        },
+        ["warnings"] = {
+            "Pinned-source/mocked-handler research only; live route, combat, deployment and user-edited project reconciliation are pending.",
+            "The initial dialogue must be accepted with option1 before trading. Supplemental wiki shorthand does not establish a direct-trade start.",
+            "Trade exactly two Cluster Cores. One, three, or extra items are rejected. Reward failure preserves the trade; repeat after fixing inventory/item-delivery problems.",
+            "Completed status stays eligible for immediate repeat turn-ins; no midnight or conquest-tally wait appears in the quest.",
+            "Atomic Cluster acquisition below is fog-dependent source data. Do not assume one appears on demand or that a listed drop guarantees personal receipt.",
+        },
+        ["source"] = {
+            ["url"] = "https://github.com/phoenixffxi/Phoenix/blob/21dff3a01128c1905fd794ae667429beeae30cb4/scripts/quests/otherAreas/Bombs_Away.lua",
+            ["revision"] = "21dff3a01128c1905fd794ae667429beeae30cb4",
+            ["checked"] = "2026-10-22",
+            ["confidence"] = "53 actual quest/helper assertions with mocked engine; acquisition and NPC data inspected; independent review and changed-project reconciliation pending",
+            ["additional_urls"] = {
+                "https://github.com/phoenixffxi/Phoenix/blob/21dff3a01128c1905fd794ae667429beeae30cb4/data/zones/uleguerand_range/npcs.yaml",
+                "https://github.com/phoenixffxi/Phoenix/blob/21dff3a01128c1905fd794ae667429beeae30cb4/data/zones/misareaux_coast/mobs.yaml",
+                "https://github.com/phoenixffxi/Phoenix/blob/21dff3a01128c1905fd794ae667429beeae30cb4/data/zones/misareaux_coast/regions.yaml",
+            },
+            ["module_audit_status"] = "232 Lua/loader records rehashed with no target override; relevant Phoenix YAML overlays checked separately.",
+        },
+        ["steps"] = {
+            {
+                ["id"] = "step1",
+                ["title"] = "Obtain two Cluster Cores",
+                ["zone"] = "Misareaux Coast",
+                ["where"] = "Atomic Cluster fog-spawn regions: x187–297/z119–247; x23–123/z1–121; x-3–55/z305–371",
+                ["text"] = "A verified ordinary acquisition source is the level 44–46 Atomic Cluster. The three spawns use the listed polygon bounds, not fixed points, and are flagged for fog. Cluster Core is listed in the drop table and the inspected Phoenix overlay does not replace these spawns or drops. Prepare for aggressive clusters and self-destruct attacks. Obtain two actual cores before returning; this is not a promise of spawn timing or a live-tested farm route.",
+                ["complete_when"] = "Two Cluster Cores held.",
+            },
+            {
+                ["id"] = "step2",
+                ["title"] = "Find Dodzbraz and accept",
+                ["zone"] = "Uleguerand Range",
+                ["where"] = "Buffalostalker Dodzbraz; x-380.171, y-23.890, z-180.797",
+                ["text"] = "Enter from Xarcabard’s source zoneline at x-131.779,y-24.316,z139.017, which arrives at x-300.004,y-44.225,z-603.122 in Uleguerand. Reach the NPC’s listed coordinates and speak to him. Accept the mountain-climbing request, option 1, and verify the accepted journal before trading. The actual NPC data corrects the quest comment’s y coordinate; exact client navigation is not live-tested.",
+                ["complete_when"] = "Quest accepted, or previously completed and eligible to repeat.",
+            },
+            {
+                ["id"] = "step3",
+                ["title"] = "Trade exactly two cores",
+                ["zone"] = "Uleguerand Range",
+                ["where"] = "Buffalostalker Dodzbraz",
+                ["text"] = "Keep space in Inventory and trade exactly two Cluster Cores together. Do not include additional items or a third core. Finish the handover cutscene. The script attempts reward delivery before completing the trade.",
+                ["complete_when"] = "Correct handover scene completed.",
+            },
+            {
+                ["id"] = "step4",
+                ["title"] = "Verify the salt and completion",
+                ["zone"] = "Uleguerand Range",
+                ["where"] = "Buffalostalker Dodzbraz",
+                ["text"] = "Successful delivery grants one chunk of Shu’Meyo Salt and consumes the two cores; the first success completes the quest. If inventory is full or item delivery fails, the trade is not consumed and the prior accepted/completed status is retained. Resolve the problem, then retry the exact trade.",
+                ["complete_when"] = "Salt received and first-clear journal completion verified.",
+            },
+            {
+                ["id"] = "step5",
+                ["title"] = "Repeat when needed",
+                ["zone"] = "Uleguerand Range",
+                ["where"] = "Buffalostalker Dodzbraz",
+                ["text"] = "Bring another two cores and repeat the exact trade whenever you need another salt. The completed quest remains eligible without a new acceptance or a source-defined waiting period. Salt use against Snoll Tzar is outside this quest-route validation; this guide does not certify that battle or item-use timing.",
+                ["complete_when"] = "Desired number of successful salt handovers completed.",
+            },
+        },
+    },
+}
