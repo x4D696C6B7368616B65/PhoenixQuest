@@ -364,6 +364,9 @@ local M={rules={},endpoints={
     {port=112,id=77,accepted='step1',completed='step6'},
     {port=112,id=79,completed='step7'}, -- Begin precedes scroll grant; current possession excluded.
     {port=112,id=80,accepted='step1'}, -- Journal completes before cape; step8 and reward tail held.
+    -- Personal first/final journal states; waits, items and fights are separate.
+    {port=120,id=193,accepted='step1',accepted_requires_incomplete=true,completed='step5',completed_reason='Your completed journal confirms the final Teleport-Altep quest reward, not present scroll ownership or a learned spell.'},
+    {port=120,id=147,accepted='step1',accepted_requires_incomplete=true,completed='step7',completed_reason='Your completed journal confirms the Blade: Ku trial turn-in. The point total, NM and Key Items are not separately verified.'},
     -- Shikaree first-clear endpoints. No shared scene, party, letter or repeat evidence.
     {port=112,id=82,accepted='step3',accepted_requires_incomplete=true,completed='step5',completed_reason='Your own completed quest journal confirms the first Tango winning exit. Exact payout, current title, letter, and helper entry are not verified.'},
     {port=112,id=83,accepted='step3',accepted_requires_incomplete=true,completed='step5',completed_reason='Your own completed quest journal confirms the first Requiem winning exit. It does not verify crate opener, loot, current title, letter, or repeat runs.'},

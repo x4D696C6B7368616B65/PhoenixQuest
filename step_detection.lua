@@ -549,6 +549,54 @@ local function refresh_barrels(c,state,core,ctx,now)
     return changed
 end
 
+-- Quest-specific receipts from the existing passive KI refresh. Shared weapon
+-- trial keys are intentionally excluded; they cannot identify which trial.
+local quest_receipts={
+    {port=120,quest=193,zone=208,keys={274},rule={
+        id='altep-tablet-fragment-owned',key='120:193',steps={'step2'},no_xp=true,
+        reason='Your Ancient Tablet Fragment is present while The Missing Piece is active.'}},
+    {port=120,quest=193,zone=247,keys={277,278},rule={
+        id='altep-alfesar-exchange-owned',key='120:193',steps={'step3'},no_xp=true,
+        reason='You have both the Tablet of Ancient Magic and the Letter from Alfesar.'}},
+    {port=104,quest=62,zone=244,keys={217},rule={
+        id='bst-af3-tamers-whistle-owned',key='104:62',steps={'lumber_whistle'},no_xp=true,
+        reason='Your Tamer’s Whistle confirms the Osker handoff, not the tomb battle.'}},
+}
+for _,row in ipairs(quest_receipts) do
+    assert(M.register(row.rule),'Invalid quest receipt rule')
+end
+local function refresh_quest_receipts(c,state,core,ctx,now)
+    if M.ensure(c).mode[1]==0 then return false end
+    local D=require('detector')
+    local changed=false
+    for _,row in ipairs(quest_receipts) do
+        if row.zone==ctx.zone then
+            local function active()
+                return state.bound_config==c and state.owner==ctx.owner and
+                    not (state.saved and state.saved[row.port]) and D.flag(state,'active',row.port,row.quest)==true and
+                    D.flag(state,'completed',row.port,row.quest)==false
+            end
+            local rec=type(c.quest_steps)=='table' and type(c.quest_steps.progress)=='table' and c.quest_steps.progress[row.rule.key]
+            local done=type(rec)=='table' and type(rec.done)=='table' and rec.done[row.rule.steps[1]]==true
+            if not done and active() then
+                local player=barrel_identity(core,ctx)
+                if player then
+                    local ok,owned=pcall(function()
+                        for _,id in ipairs(row.keys) do
+                            if player:HasKeyItem(id)~=true then return false end
+                        end
+                        return true
+                    end)
+                    if ok and owned and barrel_identity(core,ctx)==player and active() then
+                        changed=observe(c,row.rule,now,ctx.owner) or changed
+                    end
+                end
+            end
+        end
+    end
+    return changed
+end
+
 -- Retire only Honey's journal acceptance inference. Keep trusted old checks as
 -- unregistered, no-XP history, never as current proof of the Qutiba visit.
 local honey_recovery={legacy={['honey-accepted-journal']={key='128:12',steps={'accept'}}},
@@ -591,6 +639,7 @@ function M.refresh(c,state,core,context,now)
     if not context or type(context.owner)~='string' or context.owner=='' or
         not state or context.owner~=state.owner or state.bound_config~=c then return false end
     local changed=refresh_barrels(c,state,core,context,now)
+    changed=refresh_quest_receipts(c,state,core,context,now) or changed
     local D=require('detector')
     if D.flag(state,'active',88,37)~=true or D.flag(state,'completed',88,37)==true then return changed end
     local ok,owned=pcall(function()

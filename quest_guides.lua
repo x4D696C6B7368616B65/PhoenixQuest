@@ -1210,4 +1210,32 @@ do
     table.insert(bst.source.additional_urls,'https://github.com/phoenixffxi/Phoenix/blob/21dff3a01128c1905fd794ae667429beeae30cb4/scripts/quests/jeuno/Wings_of_Gold.lua#L48-L79')
     table.insert(bst.source.additional_urls,'https://github.com/phoenixffxi/Phoenix/blob/21dff3a01128c1905fd794ae667429beeae30cb4/scripts/globals/treasure.lua#L58-L64')
 end
+
+-- Map routes for existing Outlands guides. Preserve IDs and saved progress.
+do
+    local a,b=guides['120:193'],guides['120:147']
+    assert(a.name=='The Missing Piece' and b.name=='Bugi Soden')
+    local function step(g,id)
+        for _,r in ipairs(g.steps) do if r.id==id then return r end end
+        error('Missing Outlands objective: '..id)
+    end
+    for _,id in ipairs({'step1','step3'}) do step(a,id).where='Rabao (H-7), Alfesar' end
+    local tablet=step(a,'step2')
+    tablet.where='Quicksand Caves: Map 1 (H-6, E-9, H-10); Map 2 (D-9, L-11)'
+    tablet.text='Enter at Eastern Altepa Desert J-7. Inside, hug the west wall on the I-7 drop for H-6 near the beetle. If it is empty, use the D-5 exit and re-enter from Eastern Altepa J-7. For E-9 and H-10 use the east wall on the J-7 drop inside the caves. If neither has it, drop along the east wall at F-10 and take Tunnel A to reach D-9 and L-11 on Map 2. Examine the tablet ??? and check your own Ancient Tablet Fragment. One player finding it can move it for everyone; each person needs their own fragment.'
+    for _,id in ipairs({'step4','step5'}) do step(a,id).where='Northern San d’Oria (M-7), bottom of the cathedral stairs' end
+    local scroll=step(a,'step5')
+    scroll.text='Keep one main Inventory slot open. Plan to return after the next midnight JST under the era rules. The base server script uses a one real minute wait if the era override is not running. Finish the reward scene and confirm your journal says Completed. If the scroll could not be delivered, make room and speak to him again. The title from the prior visit is not the reward.'
+    a.warnings[2]='The tablet ??? can move after a pickup. Another player’s fragment does not give you one.'
+    a.source.additional_urls=a.source.additional_urls or {}
+    table.insert(a.source.additional_urls,'https://github.com/phoenixffxi/Phoenix/blob/72d0ff1ee0fc6a468ae79b12aec0511fdf12e845/modules/era/lua/quests/outlands/the_missing_piece.lua')
+    for _,id in ipairs({'step1','step3','step7'}) do step(b,id).where='Norg (H-8), Ryoma' end
+    for _,id in ipairs({'step4','step5','step6'}) do step(b,id).where='Labyrinth of Onzozo (I-5), Megapod Megalops ???' end
+    for _,g in ipairs({a,b}) do
+        g.source.additional_urls=g.source.additional_urls or {}
+        table.insert(g.source.additional_urls,'https://wiki.phoenix-xi.com/'..(g==a and 'The_Missing_Piece' or 'Bugi_Soden')..'#Walkthrough')
+        g.source.attribution='Map route adapted from Phoenix Wiki / Eden Wiki contributors under CC BY-SA 4.0.'
+        g.source.license_url='https://creativecommons.org/licenses/by-sa/4.0/'
+    end
+end
 return guides

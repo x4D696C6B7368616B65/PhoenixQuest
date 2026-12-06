@@ -842,7 +842,7 @@ local function options(ctx)
     Help.tip(imgui,'Use tighter spacing and fold less-used controls into sections. Quest objectives and route cautions stay visible.')
     Help.fit(imgui,'Background opacity')
     if imgui.SliderFloat('Background opacity',u.opacity,0.25,1,'%.2f') then ctx.save() end
-    Help.tip(imgui,'Change the detail window background. The on-screen journal has its own Tracker background setting.')
+    Help.tip(imgui,'Change the detail window background. For MogJournal, use the separate background controls under On-screen objective tracker.')
     if imgui.Button('Reset appearance') then u.theme[1]=0;u.compact[1]=true;u.opacity[1]=.96;ctx.save() end
     Help.tip(imgui,'Restore the default theme, compact layout and detail-window opacity. Keeps quest progress and tracker preferences.')
     require('npc_marker_style').draw(imgui,ctx)

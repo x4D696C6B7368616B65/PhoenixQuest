@@ -189,10 +189,11 @@ function M.draw(ctx)
         p.positioned=true
         imgui.SetNextWindowPos({p.x[1],p.y[1]});M.apply_position=false
     end
-    imgui.SetNextWindowBgAlpha(p.opacity[1])
+    local opacity=p.solid_background[1] and 1 or p.opacity[1]
+    imgui.SetNextWindowBgAlpha(opacity)
     -- No resize/scroll/collapse, auto height, no shared ini position, no focus steal.
     local flags=2+8+16+32+64+256+4096+8192+65536+131072
-    if p.opacity[1]==0 then flags=flags+128 end -- NoBackground also removes the window border.
+    if opacity==0 then flags=flags+128 end -- NoBackground also removes the window border.
     if p.locked[1] then flags=flags+1 end
     if p.locked[1] or shift then flags=flags+4 end -- custom Shift drag must not also trigger native window movement.
     if p.clickthrough[1] and not shift then flags=flags+512 end
@@ -404,6 +405,13 @@ function M.settings(ctx)
     Help.tip(imgui,'An on-screen journal for pinned quests, missions, recipes and tracked goals, ENMs and tasks. Flip between pages without changing pins. Crafting can still collapse. Hold Shift and left-drag the journal to move it.')
     if not expanded then return end
     local p=T.ensure(ctx.config)
+    if imgui.Checkbox('Solid MogJournal background',p.solid_background) then ctx.save() end
+    Help.tip(imgui,'Make MogJournal fully opaque using the current theme color. Turning this off restores your previous opacity. The main PhoenixQuest window is unaffected.')
+    if not p.solid_background[1] then
+        Help.fit(imgui,'MogJournal opacity')
+        if imgui.SliderFloat('MogJournal opacity',p.opacity,0,1,'%.2f') then ctx.save() end
+        Help.tip(imgui,'0 hides the panel background. Higher values make it more opaque. Rank border and glow are controlled separately.')
+    end
     for _,row in ipairs({
         {'Show objective tracker','enabled','Show the on-screen journal. Turning this off keeps your pins, progress and position. /pq tracker also toggles it.'},
         {'Lock tracker position','locked','Prevent ordinary dragging and hide the title bar. Hold Shift and left-drag to move even while locked. Unlocking also turns off click-through.'},
@@ -441,9 +449,6 @@ function M.settings(ctx)
     Help.fit(imgui,'Cards per page')
     if imgui.SliderInt('Cards per page',p.page_rows,1,Pages.max) then ctx.save() end
     Help.tip(imgui,'One limit for objectives, travel, crafting and garden. Prev / Next cycles through the rest. Long instructions scroll inside the card panel.')
-    Help.fit(imgui,'Tracker background')
-    if imgui.SliderFloat('Tracker background',p.opacity,0,1,'%.2f') then ctx.save() end
-    Help.tip(imgui,'0 hides the panel background. Higher values make it more opaque. The optional rank border and glow have separate switches below.')
     require('mog_rank_ui').edge_settings(imgui,ctx)
     Help.fit(imgui,'Tracker X')
     if imgui.InputInt('Tracker X',p.x) then p.x[1]=math.max(0,math.min(16000,p.x[1]));p.positioned=true;M.apply_position=true;ctx.save() end

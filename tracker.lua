@@ -34,7 +34,7 @@ end
 local function valid(v,lo,hi) return type(v)=='number' and v==v and v>=lo and v<=hi end
 function M.ensure(c)
     c.tracker=c.tracker or {};local p=c.tracker
-    for k,v in pairs({enabled=true,locked=true,clickthrough=false,show_locations=true,show_progress=true,jobs=true,job_suggestions=true,progression_suggestions=true,signet_prep=true,warp_prep=true,travel=true,successors=true,enm=true,crafts=true,crafts_collapsed=false}) do
+    for k,v in pairs({enabled=true,solid_background=false,locked=true,clickthrough=false,show_locations=true,show_progress=true,jobs=true,job_suggestions=true,progression_suggestions=true,signet_prep=true,warp_prep=true,travel=true,successors=true,enm=true,crafts=true,crafts_collapsed=false}) do
         if type(p[k])~='table' or type(p[k][1])~='boolean' then p[k]={v} end
     end
     for k,v in pairs({width={340,260,600},rows={5,1,12},opacity={0,0,1},alignment={1,0,1},x={32,0,16000},y={120,0,16000}}) do
