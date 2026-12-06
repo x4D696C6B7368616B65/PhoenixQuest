@@ -226,13 +226,11 @@ function M.draw(i,supported,start)
    i.TextWrapped('Dangerous mechanics: '..g.threats)
    i.TextWrapped('Recovery (suggested): '..g.recovery)
    i.TextWrapped('Loot / confirmation: '..g.loot)
-   i.TextWrapped('Manual clear criterion: personally confirm the battlefield victory and reward chest, then let all loot distribute before Finish: Win. Use Loss for a confirmed failed attempt, Unknown if uncertain. Entering the zone, seeing a mob, or receiving an item alone does not establish victory.')
    if supported and supported(g.name)then
-    i.TextWrapped('Ledger: Starts automatically on recognized entry and records the result and verified crate drops. Use manual Start inside only if entry was missed.')
+    i.TextWrapped('Ledger: Automatic on recognized entry, result and verified crate loot.')
    else
-    i.TextWrapped('Ledger: Result and orb use for this fight are manual. Start inside, before loot appears, then finish after items are awarded.')
+    i.TextWrapped('Ledger: No automatic recording for this fight.')
    end
-   i.TextWrapped('Manual fallback: use the button or /pq bcnm start '..g.name..'. Use /pq bcnm orb '..g.seals..' '..g.orb..' only for a completed purchase that is not already listed.')
    if start then start(g.name)end
    if i.CollapsingHeader('Pinned sources##bcnm_sources:'..g.name) then
     local repo='https://github.com/phoenixffxi/Phoenix/blob/'..M.commit..'/'

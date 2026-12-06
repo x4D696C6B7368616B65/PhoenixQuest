@@ -414,11 +414,39 @@ function M.context(core,settings,mode)
  pcall(function()local p=core:GetMemoryManager():GetParty();for i=0,17 do local id=p:GetMemberServerId(i);local n=p:GetMemberName(i);if id and id>0 and type(n)=='string' and n~='' then ctx.names[id]=clean(n)end end end)
  return ctx
 end
+-- A rollup of finished receipts only. It does not infer a win from an item.
+local memo=setmetatable({},{__mode='k'})
+function M.by_fight(c)
+ local h=M.ensure(c);local cached=memo[h.runs]
+ if cached and cached.count==#h.runs and cached.last==h.runs[#h.runs] then return cached.rows end
+ local rows,by_name={},{}
+ for _,r in ipairs(h.runs)do
+  if type(r)=='table'and type(r.name)=='string'and r.name~=''then
+   local name=r.name:lower();local row=by_name[name]
+   if not row then
+    row={name=wins[name] and (wins[name].name or r.name) or r.name,win=0,loss=0,unknown=0,crate_units=0,items={}}
+    by_name[name]=row;rows[#rows+1]=row
+   end
+   local result=r.result=='win' and 'win' or r.result=='loss' and 'loss' or 'unknown'
+   row[result]=row[result]+1
+   if type(r.drops)=='table'then
+    for _,d in ipairs(r.drops)do
+     if type(d)=='table'and d.evidence=='Armoury Crate'and type(d.item)=='number'and d.item>=1 and d.item<=65535 and d.item%1==0
+      and type(d.qty)=='number'and d.qty>=1 and d.qty<=255 and d.qty%1==0 then
+      row.crate_units=row.crate_units+d.qty;row.items[d.item]=(row.items[d.item] or 0)+d.qty
+     end
+    end
+   end
+  end
+ end
+ table.sort(rows,function(a,b)return a.name:lower()<b.name:lower()end)
+ memo[h.runs]={count=#h.runs,last=h.runs[#h.runs],rows=rows}
+ return rows
+end
 function M.lines(c,item_name)
  local h=M.ensure(c);local lines={};local w,l=0,0
  for _,r in ipairs(h.runs)do if r.result=='win'then w=w+1 elseif r.result=='loss'then l=l+1 end end
  lines[#lines+1]=string.format('%d recorded runs | %d wins | %d losses | %d unknown',#h.runs,w,l,#h.runs-w-l)
- lines[#lines+1]='Marked fight plans start automatically on entry. Start is a fallback. Shami exchanges are recorded separately from runs. Beastmen’s and Kindred’s Seals are kept separate. Loot is observed during your labeled run, not verified chest origin.'
  if h.active then lines[#lines+1]='ACTIVE: '..h.active.name..(M.live==h.active.id and ' (capture armed; same zone only)' or ' (capture paused; /pq bcnm resume)')end
  local function show(r)
   local result=r.result
@@ -443,29 +471,52 @@ function M.draw(imgui,c,item_name,ctx,save)
  if not M.open[1]then return end
  if imgui.Begin('BCNM Run Ledger',M.open)then
   local function action(args)local lines,changed=M.command(c,args,ctx,os.time());M.notice=table.concat(lines,' ');if changed then save()end end
-  require('bcnm_fight_guides').draw(imgui,M.fight_supported,function(name)
-   if ctx and not M.ensure(c).active and imgui.Button('Start ledger for '..name..'##start_bcnm_plan')then
-    action({'bcnm','start',name})
-   end
-  end)
+  local h=M.ensure(c)
+  imgui.TextWrapped('Automatic recording is on for recognized fights. Just enter and play.')
   if M.notice then imgui.TextWrapped(M.notice)end
-  if M.ensure(c).active and not current(c,ctx,os.time())then imgui.TextWrapped('Capture paused: context changed, reload, or one-hour limit. Finish unknown if this is no longer the same run.')end
-  if not M.ensure(c).active then
-   if imgui.Button('Start Under Observation')then action({'bcnm','start','uo'})end
-   imgui.SameLine();if imgui.Button("Start The Worm's Turn")then action({'bcnm','start',"The Worm's Turn"})end
-  else
-   local a=M.ensure(c).active
-   if (a.win_observed_at or a.loss_observed_at) and imgui.Button(a.win_observed_at and 'Finish: Observed Win' or 'Finish: Observed Loss')then
-    action({'bcnm','finish','observed'})
+  imgui.Separator()
+  imgui.TextWrapped('Results by BCNM')
+  local rows=M.by_fight(c)
+  if #rows==0 then imgui.TextWrapped('No completed runs recorded yet.')end
+  for _,r in ipairs(rows)do
+   imgui.TextWrapped(string.format('%s: %d wins | %d losses | %d unknown | %d crate items',r.name,r.win,r.loss,r.unknown,r.crate_units))
+  end
+  if imgui.CollapsingHeader('Crate loot by fight##bcnm_loot')then
+   local any=false
+   for _,r in ipairs(rows)do
+    if r.crate_units>0 and imgui.CollapsingHeader(r.name..'##bcnm_loot_fight')then
+     local ids={};for id in pairs(r.items)do ids[#ids+1]=id end;table.sort(ids)
+     for _,id in ipairs(ids)do imgui.TextWrapped((item_name and item_name(id) or ('Item '..id))..' x'..r.items[id])end
+    end
+    if r.crate_units>0 then any=true end
    end
-   if imgui.Button('Finish: Win')then action({'bcnm','finish','win'})end
-   imgui.SameLine();if imgui.Button('Finish: Loss')then action({'bcnm','finish','loss'})end
-   imgui.SameLine();if imgui.Button('Finish: Unknown')then action({'bcnm','finish','unknown'})end
+   if not any then imgui.TextWrapped('No verified crate items on completed runs yet.')end
+   imgui.TextWrapped('Final recipients appear in the individual run when their awards were observed.')
+  end
+  require('bcnm_fight_guides').draw(imgui,M.fight_supported)
+  if h.active and not current(c,ctx,os.time())then imgui.TextWrapped('Recording paused. See Manual fallback if you need to close this run.')end
+  if imgui.CollapsingHeader('Manual fallback##bcnm_manual')then
+   imgui.TextWrapped('Only for missed entries or results. Normal runs do not need these controls.')
+   if not h.active then
+    if ctx and imgui.Button('Start Under Observation')then action({'bcnm','start','uo'})end
+    if ctx then
+     imgui.SameLine();if imgui.Button("Start The Worm's Turn")then action({'bcnm','start',"The Worm's Turn"})end
+    end
+   else
+    local a=h.active
+    if (a.win_observed_at or a.loss_observed_at) and imgui.Button(a.win_observed_at and 'Finish: Observed Win' or 'Finish: Observed Loss')then
+     action({'bcnm','finish','observed'})
+    end
+    if imgui.Button('Finish: Win')then action({'bcnm','finish','win'})end
+    imgui.SameLine();if imgui.Button('Finish: Loss')then action({'bcnm','finish','loss'})end
+    imgui.SameLine();if imgui.Button('Finish: Unknown')then action({'bcnm','finish','unknown'})end
+   end
+   imgui.TextWrapped('/pq bcnm start <fight name> | /pq bcnm finish win, loss, or unknown')
   end
   if imgui.Button('Newer runs')then M.page=math.max(0,M.page-1)end
   imgui.SameLine();if imgui.Button('Older runs')then M.page=math.min(math.max(0,math.floor((#M.ensure(c).runs-1)/20)),M.page+1)end
   for _,line in ipairs(M.lines(c,item_name))do imgui.TextWrapped(line)end
-  imgui.Separator();imgui.TextWrapped('/pq bcnm start uo\n/pq bcnm finish win (or loss / unknown)\n/pq bcnm orb 40 Star Orb\nAuto-starts on recognized entry. Use manual Start inside only if the entry was missed. Automatic logs settle after exit and loot. If a result was observed, use Finish: Observed Win/Loss or /pq bcnm finish observed. Do not manually log a Shami exchange already listed. No backfill.')
+
  end
  imgui.End()
 end

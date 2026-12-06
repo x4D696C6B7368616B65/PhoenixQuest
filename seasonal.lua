@@ -76,6 +76,20 @@ for _,a in ipairs(require('seasonal_extra')) do
     local places={};for _,p in ipairs(a.locations) do places[#places+1]=p.where..' | '..p.zone end
     a.location=table.concat(places,'; ');M.activities[#M.activities+1]=a
 end
+-- Collection evidence uses the existing inventory snapshot, including WR8.
+-- Owning an item does not create a reward claim or grant XP.
+local collection_ids={}
+for _,a in ipairs(M.activities)do
+ for _,reward in ipairs(a.rewards)do collection_ids[reward[1]]=true end
+end
+function M.collection_count(counts)
+ if type(counts)~='table' then return nil end
+ local n=0
+ for id in pairs(collection_ids)do
+  if type(counts[id])=='number' and counts[id]>0 then n=n+1 end
+ end
+ return n
+end
 M.by_key={}
 for _,a in ipairs(M.activities) do M.by_key[a.key]=a end
 local treats={};local names={}

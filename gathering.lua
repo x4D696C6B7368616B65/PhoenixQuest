@@ -1,9 +1,34 @@
 -- Passive, source-mapped results; no chat guessing and no historical catch estimates.
-local R=require('mog_rank');local S=require('mastery');local D=require('gather_data')
+local R=require('mog_rank');local S=require('mastery');local D=require('gather_data');local CatchItems=require('fishing_catch_items')
 local M={data=D,kinds={'fishing','digging','harvesting','excavation','logging','mining'}}
 local labels={fishing='Fishing',digging='Chocobo digging',harvesting='Harvesting',excavation='Excavation',logging='Logging',mining='Mining'}
 M.labels=labels
 local int,u=S.integer,S.u
+local limit=2147483647
+local function catch_kind(item)
+    if item==65535 or not D.fish[item] then return nil end
+    return CatchItems[item] and 'items' or 'fish'
+end
+local function units(n)return int(n,0,limit) and n or 0 end
+function M.catch_summary(g)
+    local t=type(g)=='table' and g.fishing_split
+    t=type(t)=='table' and t or {}
+    local fish,items=units(t.fish),units(t.items)
+    return {fish=fish,items=items,legacy=math.max(0,units(type(g)=='table' and g.fish_items)-fish-items),by_item=t.by_item}
+end
+function M.catch_rows(g,kind)
+    local view=M.catch_summary(g);local rows={}
+    if type(view.by_item)=='table'then
+        for key,n in pairs(view.by_item)do
+            local id=type(key)=='string' and tonumber(key)
+            if id and tostring(id)==key and catch_kind(id)==kind and units(n)>0 then
+                rows[#rows+1]={id=id,count=n}
+            end
+        end
+    end
+    table.sort(rows,function(a,b)return a.count>b.count or a.count==b.count and a.id<b.id end)
+    return rows
+end
 function M.reset()M.owner=nil;M.zone=nil;M.helm=nil;M.digs={} end
 function M.ensure(c,now)
     local p=R.ensure(c);if type(p.gathering)~='table'then p.gathering={}end;local g=p.gathering
@@ -46,9 +71,19 @@ local function duplicate(c,s,now)
     if n>512 and oldest then recent[oldest]=nil end
     return false
 end
-local function result(c,kind,now,items)
+local function result(c,kind,now,items,item,catch)
     local g=M.ensure(c,now);g.counts[kind]=math.min(2147483647,g.counts[kind]+1);g.day.results=g.day.results+1
-    if kind=='fishing'then g.fish_items=math.min(2147483647,g.fish_items+(items or 1))end
+    if kind=='fishing'then
+        -- Keep the old mixed aggregate for backward compatibility and report any
+        -- unsplit amount as legacy. Never guess its fish/item composition.
+        g.fish_items=math.min(limit,g.fish_items+items)
+        local t=g.fishing_split
+        if type(t)~='table'then t={};g.fishing_split=t end
+        if type(t.by_item)~='table'then t.by_item={}end
+        local key=tostring(item)
+        t[catch]=math.min(limit,units(t[catch])+items)
+        t.by_item[key]=math.min(limit,units(t.by_item[key])+items)
+    end
     local field=kind=='fishing' and 'fishing_xp' or 'other_xp'
     local cap=kind=='fishing' and 400 or 100
     local payout=kind=='fishing' and 2*(items or 1) or 2
@@ -79,10 +114,11 @@ function M.incoming(c,e,ctx,now,counts)
         local s=S.packet(e,0x027,112);if not s or u(s,4,4)~=own or u(s,12,2)~=0 then return false end
         local message=u(s,10,2)%32768;local offset=messages.FISHING_MESSAGE_OFFSET
         local item,count=u(s,16,4),u(s,20,4)
-        if not offset or not D.fish[item] or not int(count,1,255)
+        local catch=catch_kind(item)
+        if not offset or not catch or not int(count,1,255)
             or not (message==offset+39 and count==1 or message==offset+14 and count>1)then return false end
         if duplicate(c,s,now)then return false end
-        return result(c,'fishing',now,count)
+        return result(c,'fishing',now,count,item,catch)
     elseif e.id==0x02F then
         local s=S.packet(e,0x02F,12);if not s or u(s,4,4)~=own or s:byte(11)~=1 or not D.dig_zones[ctx.zone]then return false end
         if duplicate(c,s,now)then return false end
