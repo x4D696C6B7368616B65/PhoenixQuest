@@ -1,0 +1,28 @@
+-- Exact non-Shadowreign rental failures from Phoenix 21dff3a01128c1905fd794ae667429beeae30cb4.
+-- Identity registry: rental_data.lua; level gates: globals/rental_chocobo.lua.
+return {
+ [16974331]={index=507,zone=48,event=271,level=20,name="Dahaaba"},
+ [17735730]={index=50,zone=234,event=64,level=15,name="Azette"},
+ [17735731]={index=51,zone=234,event=65,level=15,name="Eulaphe"},
+ [17735732]={index=52,zone=234,event=66,level=15,name="Quelle"},
+ [17244654]={index=494,zone=114,event=7,level=20,name="Eulaclaire"},
+ [17801336]={index=120,zone=250,event=10017,level=20,name="Tielleque"},
+ [17220152]={index=568,zone=108,event=911,level=20,name="Plaiaude"},
+ [17195643]={index=635,zone=102,event=121,level=20,name="Coumaine"},
+ [17780870]={index=134,zone=245,event=10005,level=20,name="Audee"},
+ [17780871]={index=135,zone=245,event=10006,level=20,name="Fephita"},
+ [17809503]={index=95,zone=252,event=132,level=20,name="Marilleune"},
+ [17784887]={index=55,zone=246,event=10005,level=20,name="Caffie"},
+ [17784888]={index=56,zone=246,event=10006,level=20,name="Narsha"},
+ [17788981]={index=53,zone=247,event=80,level=20,name="Guinavie"},
+ [17719343]={index=47,zone=230,event=602,level=15,name="Camereine"},
+ [17719344]={index=48,zone=230,event=603,level=15,name="Emoussine"},
+ [17719345]={index=49,zone=230,event=604,level=15,name="Meuneille"},
+ [17776713]={index=73,zone=244,event=10006,level=20,name="Couvoullie"},
+ [17776712]={index=72,zone=244,event=10005,level=20,name="Mairee"},
+ [16986764]={index=652,zone=51,event=10,level=20,name="Watisa"},
+ [17764411]={index=59,zone=241,event=10007,level=15,name="Amimi"},
+ [17764409]={index=57,zone=241,event=10005,level=15,name="Orlaine"},
+ [17764410]={index=58,zone=241,event=10006,level=15,name="Sariale"},
+ [17285700]={index=580,zone=124,event=13,level=20,name="Paurelde"},
+}
