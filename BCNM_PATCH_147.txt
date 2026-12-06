@@ -1,0 +1,33 @@
+PhoenixQuest 0.44.147 - BCNM run ledger
+
+Install: unload phoenixquest, back up your existing phoenixquest folder and character settings,
+then overlay this phoenixquest folder onto the addon folder. Do not delete your settings.
+Reload and run /pq status to confirm 0.44.147.
+
+/pq bcnm opens the ledger window.
+/pq bcnm orb 40 Star Orb records an exchange YOU confirm. No seals are inferred.
+/pq bcnm start uo begins an Under Observation run. Use inside the battlefield,
+before chest loot appears. Other names accepted: /pq bcnm start <battle name>.
+/pq bcnm finish win (or loss / unknown) saves the result YOU confirm.
+Finish only AFTER treasure distribution, before starting another run.
+
+While a run is active in the same zone, validated live treasure-pool packets record
+items, quantities, and observed recipients. Names come from your current party;
+unresolved names remain player IDs. A live pool observation is not proof of chest
+origin. Existing/refreshed pool items are excluded. Unknown recipients are not
+assumed to be you. Later gifts/trades are not attributed as battlefield awards.
+
+Zoning, reload, or character changes stop live capture. An unfinished run remains
+in history as active. /pq bcnm resume resumes a recent same-zone run after YOU
+confirm it is still the same run. Finish unknown if uncertain. No retroactive
+capture or automatic victory/loss detection. Run elapsed time is measured from
+your manual start to finish, not the server's clear-time record.
+
+Window shows aggregate recorded results, paginated runs, and latest 20 manual
+orb exchanges. Stored limit: 1000 runs and 1000 exchanges, 100 loot observations
+per run. Reaching limits preserves existing data instead of deleting history.
+Nothing sends packets, spends seals, bids, trades, or shares history.
+
+Validation: offline Lua lifecycle/packet tests passed. PhoenixXI live capture and
+Ashita UI rendering have not been live-tested. Existing .146 diagnostic and fixes
+are retained. This is a first BCNM ledger, not a claim of fully automatic tracking.
