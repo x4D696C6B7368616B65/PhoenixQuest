@@ -828,7 +828,18 @@ local function dismissed(ctx)
     end
     if total==0 then imgui.TextColored(muted,'Nothing hidden or muted.') end
 end
+function M.open_glow_test(config)
+    M.ensure(config)
+    config.visible[1]=true;M.tab='Settings'
+    M.glow_test={config=config,state=require('npc_glow_test_ui').new()}
+end
 local function options(ctx)
+    if M.glow_test and M.glow_test.config==ctx.config then
+        if imgui.Button('Back to settings##pq_glow_test') then M.glow_test=nil
+        else require('npc_glow_test_ui').draw(imgui,M.glow_test.state);return end
+    end
+    if imgui.Button('NPC Glow Preview##pq_glow_test') then M.open_glow_test(ctx.config);return end
+    require('npc_model_glow').draw(imgui,ctx,AshitaCore)
     local u=ctx.config.ui
     imgui.TextColored(muted,'Hover a setting for help.')
     TrackerUI.settings(ctx)
@@ -1147,6 +1158,11 @@ function M.draw(ctx)
     local navigation_before=Navigation.capture(M)
     local discovery_changed=false
     ctx.recipe_sources=function(def,key)source_panel(ctx,def,key)end
+    ctx.open_stats_detail=function(view)
+        local menu=require('task_menu_ui')
+        if not menu.by_view[view] then return end
+        menu.choose(M,view);M.tab='Tasks'
+    end
     ctx.open_shopping=function()M.tab='Tasks';M.task_view='Shopping';M.task_menu=false end
     ctx.share_quest=function(key)ShareUI.open(key);M.tab='Notifications';M.task_menu=false end
     ctx.open_notifications=function(group)M.open_notifications(ctx,group)end
@@ -1366,6 +1382,7 @@ function M.draw(ctx)
     imgui.End()
     Theme.pop(imgui,scope)
     require('task_activity_ui').sync(ctx,M)
+    if M.tab~='Settings' or not ctx.config.visible[1] then M.glow_test=nil end
     if M.tab~='Tasks' then M.task_surface_owner=nil end
     if M.tab~='Tasks' or M.task_view~='Progress' or M.task_menu then M.gear_return=nil end
     if M.tab~='Items' or M.item_mode~='catalog' then M.item_return=nil;ItemUI.clear_history() end

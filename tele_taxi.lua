@@ -31,6 +31,26 @@ local function earned(t)
     local index=1;for i,r in ipairs(M.tiers)do if t.credits>=r.count then index=i end end
     return index
 end
+-- Shared by Stats and the taxi page. Counts don't initialize or repair saves.
+-- Taxi trips count successful casts with passengers; receiver credit belongs
+-- to the current character. Neither ledger verifies or attributes fares.
+function M.totals(c)
+    local rank=type(c)=='table' and c.mog_rank
+    local out={rides=0,teleports=0,warp2=0,passengers=0,credits=0,rentals=0,teleports_received=0,warp2_received=0}
+    if type(rank)~='table' or type(rank.owner)~='string' or rank.owner=='' then return out end
+    local t=type(rank.taxi)=='table' and rank.taxi or {}
+    for _,key in ipairs({'rides','teleports','warp2','passengers','credits','rentals'}) do
+        out[key]=number(t[key]) and t[key] or 0
+    end
+    local roles=rank.travel_roles
+    if type(roles)=='table' and roles.owner==rank.owner and type(roles.tracks)=='table' then
+        for key,track in pairs({teleports_received='teleport_receiver',warp2_received='warp_receiver'}) do
+            local row=roles.tracks[track]
+            out[key]=type(row)=='table' and number(row.credits) and row.credits or 0
+        end
+    end
+    return out
+end
 function M.reward_tier(c)return earned(M.ensure(c))end
 function M.ensure(c)
     local p=R.ensure(c);p.taxi=type(p.taxi)=='table' and p.taxi or {};local t=p.taxi

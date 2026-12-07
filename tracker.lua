@@ -20,7 +20,7 @@ local TravelNearby=require('travel_nearby')
 local Availability=require('phoenix_availability')
 local JournalOrder=require('journal_order')
 local Pages=require('tracker_pages')
-local M={}
+local M={resize={min_width=260,max_width=600,min_height=180,max_height=760,initial_height=330}}
 -- Keep action context out of rows: completion echoes deep-copy their display
 -- data, and must not copy config/state or inherit a live repeat action.
 local repeat_contexts=setmetatable({},{__mode='k'})
@@ -34,12 +34,15 @@ end
 local function valid(v,lo,hi) return type(v)=='number' and v==v and v>=lo and v<=hi end
 function M.ensure(c)
     c.tracker=c.tracker or {};local p=c.tracker
-    for k,v in pairs({enabled=true,solid_background=false,locked=true,clickthrough=false,show_locations=true,show_progress=true,jobs=true,job_suggestions=true,progression_suggestions=true,signet_prep=true,warp_prep=true,travel=true,successors=true,enm=true,crafts=true,crafts_collapsed=false}) do
+    for k,v in pairs({enabled=true,solid_background=false,manual_size=false,locked=true,clickthrough=false,show_locations=true,show_progress=true,jobs=true,job_suggestions=true,progression_suggestions=true,signet_prep=true,warp_prep=true,travel=true,successors=true,enm=true,crafts=true,crafts_collapsed=false}) do
         if type(p[k])~='table' or type(p[k][1])~='boolean' then p[k]={v} end
     end
     for k,v in pairs({width={340,260,600},rows={5,1,12},opacity={0,0,1},alignment={1,0,1},x={32,0,16000},y={120,0,16000}}) do
         if type(p[k])~='table' or not valid(p[k][1],v[2],v[3]) then p[k]={v[1]} end
     end
+    local sz=M.resize
+    if type(p.manual_width)~='table' or not valid(p.manual_width[1],sz.min_width,sz.max_width) then p.manual_width={p.width[1]} end
+    if type(p.manual_height)~='table' or not valid(p.manual_height[1],sz.min_height,sz.max_height) then p.manual_height={sz.initial_height} end
     if type(p.page_rows)~='table' then p.page_rows={Pages.default} end
     p.page_rows[1]=Pages.limit(p.page_rows[1])
     if p.alignment[1]~=0 and p.alignment[1]~=1 then p.alignment={1} end

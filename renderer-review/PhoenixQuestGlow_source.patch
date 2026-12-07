@@ -1,0 +1,524 @@
+diff --git a/pq_exports.def b/pq_exports.def
+new file mode 100644
+index 0000000..fcc8989
+--- /dev/null
++++ b/pq_exports.def
+@@ -0,0 +1,5 @@
++LIBRARY PhoenixQuestGlow
++EXPORTS
++    expGetInterfaceVersion=expGetInterfaceVersion@0
++    expCreatePlugin=expCreatePlugin@4
++    expDestroyPlugin=expDestroyPlugin@4
+diff --git a/src/observer_attribution.h b/src/observer_attribution.h
+new file mode 100644
+index 0000000..0fcf317
+--- /dev/null
++++ b/src/observer_attribution.h
+@@ -0,0 +1,50 @@
++#pragma once
++#include <cstddef>
++#include <cstdint>
++#include <span>
++
++// Developer-only observation. No hooks are installed, and no game/HeadsUp
++// memory is written. Reject unsupported versions and ambiguous samples.
++namespace pq::observer {
++inline constexpr size_t GateBytes=73;
++
++inline constexpr uint32_t word(std::span<const uint8_t> b, size_t at) {
++    return uint32_t(b[at]) | uint32_t(b[at+1])<<8 |
++           uint32_t(b[at+2])<<16 | uint32_t(b[at+3])<<24;
++}
++
++inline uint32_t return_marker(std::span<const uint8_t> bytes, uint32_t address) {
++    // The stock x86 HeadsUpModelGate / HeadsUpModelBack sequence at aec23099.
++    // Only immediate data addresses and the single absolute return address vary.
++    constexpr int sig[]={
++      0x50,0xA1,-1,-1,-1,-1,0x83,0xF8,8,0x73,44,0x52,
++      0x8B,0x54,0x24,8,0x89,0x14,0x85,-1,-1,-1,-1,
++      0x8B,0x54,0x24,12,0x89,0x14,0x85,-1,-1,-1,-1,
++      0x40,0xA3,-1,-1,-1,-1,0x5A,0x58,0xC7,0x04,0x24,-1,-1,-1,-1,
++      0xFF,0x25,-1,-1,-1,-1,0x58,0xFF,0x25,-1,-1,-1,-1,
++      0x83,0xEC,4,0x50,0xA1,-1,-1,-1,-1,0x48,0xA3
++    };
++    static_assert(sizeof(sig)/sizeof(*sig)==GateBytes);
++    if(address==0 || address>UINT32_MAX-GateBytes || bytes.size()<GateBytes) return 0;
++    for(size_t i=0;i<GateBytes;++i)
++        if(sig[i]>=0 && bytes[i]!=sig[i]) return 0;
++    const uint32_t depth=word(bytes,2), model=word(bytes,51);
++    if(depth==0 || model==0 || depth!=word(bytes,36) || depth!=word(bytes,67) ||
++        model!=word(bytes,58) || word(bytes,45)!=address+62) return 0;
++    return address+62;
++}
++
++enum class Draw { Invalid, NoAnchor, OtherActor, Ambiguous, SelectedActor };
++inline Draw classify_frames(std::span<const uint32_t> stack, uint32_t marker, uint32_t actor) {
++    if(marker==0 || actor==0 || marker==actor || stack.size()>1024) return Draw::Invalid;
++    bool found=false; uint32_t seen=0;
++    for(size_t i=0;i<stack.size();++i) {
++        if(stack[i]!=marker) continue;
++        if(found || i+1==stack.size()) return Draw::Ambiguous;
++        found=true;
++        seen=stack[i+1];
++    }
++    if(!found) return Draw::NoAnchor;
++    return seen==actor ? Draw::SelectedActor : Draw::OtherActor;
++}
++}
+diff --git a/src/pq_compatible_glow.cpp b/src/pq_compatible_glow.cpp
+new file mode 100644
+index 0000000..d7b91bc
+--- /dev/null
++++ b/src/pq_compatible_glow.cpp
+@@ -0,0 +1,141 @@
++// PhoenixQuest's separate, optional model renderer. Reuses HeadsUp GPL
++// renderer primitives, not its plugin class or DLL. No packet handlers.
++#include "Ashita.h"
++#include "pq_stock_gate.h"
++#include "pq_outer_glow.h"
++#include "pq_outer_logic.h"
++#include "pq_npc_batch.h"
++#include <array>
++#include <algorithm>
++#include <cstring>
++#include <mutex>
++#include <string>
++#include <string_view>
++
++namespace
++{
++class PhoenixQuestGlow final : public IPlugin
++{
++    IAshitaCore* core_ = nullptr;
++    IDirect3DDevice8* device_ = nullptr;
++    pq::observer::StockGate gate_{};
++    pq::coexist::OuterGlow outline_;
++    std::array<pq::coexist::Point,pq::coexist::kSlots> points_{};
++    std::array<uintptr_t,pq::coexist::kSlots> frameActors_{};
++    std::array<DWORD,pq::coexist::kSlots> frameColors_{};
++    pq::coexist::NpcBatch lease_;
++    std::mutex leaseLock_;
++    bool frame_ = false;
++    bool warned_ = false;
++    std::chrono::steady_clock::time_point nextGate_{};
++    int workBudget_ = 128;
++
++    bool Conflict() const { return core_ && core_->GetPluginManager()->IsLoaded("HeadsUp"); }
++    void Log(const char* text) const
++    {
++        if (core_) core_->GetChatManager()->Write(0, false, text);
++    }
++
++public:
++    const char* GetName() const override { return "PhoenixQuestGlow"; }
++    const char* GetAuthor() const override { return "PhoenixQuest contributors"; }
++    const char* GetDescription() const override { return "PhoenixQuest's optional NPC model outline. [PhoenixQuestGlow:5]"; }
++    double GetVersion() const override { return 1.0; }
++    uint32_t GetFlags() const override
++    {
++        return static_cast<uint32_t>(Ashita::PluginFlags::UseDirect3D | Ashita::PluginFlags::UsePluginEvents);
++    }
++    bool Initialize(IAshitaCore* core, ILogManager*, uint32_t) override
++    {
++        core_=core;
++        if (!core_ || !core_->GetPluginManager()) return false;
++        // This candidate never installs a model hook, even with HeadsUp off.
++        return true;
++    }
++    void Release() override { frame_=false;gate_={};core_=nullptr;device_=nullptr;outline_.Device(nullptr); }
++    bool Direct3DInitialize(IDirect3DDevice8* device) override
++    {
++        device_=device;outline_.Device(device);return true;
++    }
++    void HandleEvent(const char* name, const void* data, uint32_t size) override
++    {
++        if (name == nullptr || std::string_view(name) != "phoenixquest_npc_outline_v4") return;
++        const std::lock_guard lock(leaseLock_);
++        lease_.Update(data, size, pq::coexist::NpcBatch::Clock::now());
++    }
++    void Direct3DPresent(const RECT*, const RECT*, HWND, const RGNDATA*) override
++    {
++        frame_=false;
++        outline_.NewFrame();
++        workBudget_=128;
++        if (!core_ || !device_ || !Conflict()) { gate_={};return; }
++        const auto gateNow=std::chrono::steady_clock::now();
++        if (!gate_.image && gateNow>=nextGate_) {
++            nextGate_=gateNow+std::chrono::seconds(2);
++            gate_=pq::observer::resolve_gate();
++        }
++        if (!gate_.image) {
++            if (!warned_) Log("PhoenixQuestGlow: unsupported or inactive stock HeadsUp model gate; no glow.");
++            warned_=true;return;
++        }
++        warned_=false;
++        auto* mem=core_->GetMemoryManager();
++        auto* entity=mem ? mem->GetEntity() : nullptr;
++        auto* player=mem ? mem->GetPlayer() : nullptr;
++        auto* party=mem ? mem->GetParty() : nullptr;
++        if (!entity || !player || !party || player->GetIsZoning()!=0) return;
++        const uint32_t self=party->GetMemberTargetIndex(0);
++        const uint32_t owner=party->GetMemberServerId(0);
++        const uint16_t zone=static_cast<uint16_t>(party->GetMemberZone(0));
++        const uint32_t count=entity->GetEntityMapSize();
++        if(!count||count>4096)return;
++        if (owner==0 || self==0 || self>=count || entity->GetRawEntity(self)==nullptr) return;
++        const bool inEvent=entity->GetStatusServer(self)==4; // HeadsUp pose.cpp: server event status
++        const int level=player->GetMainJobLevel();
++        std::array<pq::coexist::Mark,pq::coexist::kSlots> requested{};
++        {
++            const std::lock_guard lock(leaseLock_);
++            requested=lease_.Get(owner,zone,pq::coexist::NpcBatch::Clock::now());
++        }
++        if(std::none_of(requested.begin(),requested.end(),[](auto m){return m.id!=0;}) || level<=0 || inEvent) return;
++        frameActors_={};
++        uint32_t actorCount=0;
++        for (uint32_t i=0;i<count;++i)
++        {
++            if (entity->GetRawEntity(i)==nullptr) continue;
++            const uintptr_t actor=entity->GetActorPointer(i);
++            if(!actor) continue;
++            if(!pq::coexist::CanReserve(++actorCount)) return;
++            if(i==self)continue;
++            const uint32_t id=entity->GetServerId(i);
++            if (!id || (id&4095u)!=i || entity->GetSpawnFlags(i)!=2 || entity->GetType(i)!=1) continue;
++            const auto match=std::find_if(requested.begin(),requested.end(),[&](auto m){return m.id==id;});
++            if (match==requested.end()) continue;
++            const auto slot=static_cast<size_t>(match-requested.begin());
++            const float distanceSquared=entity->GetDistance(i);
++            if(entity->GetHPPercent(i)==0 || !(distanceSquared>=0.0f && distanceSquared<=900.0f)) continue;
++            points_[slot]={entity->GetLocalPositionX(i),entity->GetLocalPositionZ(i),entity->GetLocalPositionY(i),1.0f};
++            frameActors_[slot]=actor;frameColors_[slot]=requested[slot].color;
++
++        }
++        if (std::none_of(frameActors_.begin(),frameActors_.end(),[](auto a){return a!=0;})) return;
++        frame_=true;
++    }
++    bool Direct3DDrawIndexedPrimitive(D3DPRIMITIVETYPE type, UINT minIndex, UINT numVertices, UINT startIndex, UINT primCount) override
++    {
++        if (!frame_ || workBudget_<=0 || outline_.Drawing()) return false;
++        const auto actor=pq::observer::CurrentActor(gate_);
++        if (!actor) return false;
++        for (size_t slot=0; slot<frameActors_.size(); ++slot)
++            if (frameActors_[slot]==actor) {
++                if (outline_.Draw(points_[slot],frameColors_[slot],type,minIndex,numVertices,startIndex,primCount)) --workBudget_;
++                break;
++            }
++        return false;
++    }
++};
++}
++
++extern "C" double __stdcall expGetInterfaceVersion() { return ASHITA_INTERFACE_VERSION; }
++extern "C" IPlugin* __stdcall expCreatePlugin(const char*) { return new PhoenixQuestGlow(); }
++extern "C" void __stdcall expDestroyPlugin(void* instance) { delete static_cast<IPlugin*>(instance); }
+diff --git a/src/pq_npc_batch.h b/src/pq_npc_batch.h
+new file mode 100644
+index 0000000..be90a0b
+--- /dev/null
++++ b/src/pq_npc_batch.h
+@@ -0,0 +1,46 @@
++#pragma once
++#include <array>
++#include <chrono>
++#include <cstdint>
++namespace pq::coexist {
++inline constexpr size_t kSlots=8;
++inline constexpr uint32_t kWireSize=8+8*kSlots;
++struct Mark {uint32_t id=0,color=0;};
++inline constexpr uint32_t Color(uint32_t code){
++    switch(code){
++      case 1:return 0xff26e6a6u; // free district warp
++      case 2:return 0xff62cbf2u; // travel service
++      case 3:return 0xffffcf58u; // quest is available
++      case 4:return 0xff549effu; // pinned actionable objective
++      default:return 0;
++    }
++}
++struct NpcBatch {
++    using Clock=std::chrono::steady_clock;
++    uint32_t owner=0,zone=0;
++    std::array<Mark,kSlots> values{};
++    Clock::time_point expires{};
++    void Update(const void* data,uint32_t len,Clock::time_point now) {
++        *this={};
++        if(!data||len!=kWireSize)return;
++        const auto* x=static_cast<const uint8_t*>(data);
++        const auto rd=[&](uint32_t i){
++            return uint32_t(x[i])|(uint32_t(x[i+1])<<8)|(uint32_t(x[i+2])<<16)|(uint32_t(x[i+3])<<24);
++        };
++        const auto current=rd(0),z=rd(4);
++        if(!current||!z||z>511)return;
++        std::array<Mark,kSlots> next{};
++        for(size_t i=0;i<kSlots;++i){
++            const auto id=rd(8+8*i),code=rd(12+8*i);
++            if(!id&&!code)continue;
++            if(id<0x1000000u||id>=0x1200000u|| ((id>>12)&511u)!=z || !Color(code))return;
++            for(size_t j=0;j<i;++j)if(next[j].id==id)return;
++            next[i]={id,Color(code)};
++        }
++        owner=current;zone=z;values=next;expires=now+std::chrono::seconds(3);
++    }
++    std::array<Mark,kSlots> Get(uint32_t a,uint32_t z,Clock::time_point now) const {
++        return owner&&a==owner&&z==zone&&now<expires?values:std::array<Mark,kSlots>{};
++    }
++};
++}
+diff --git a/src/pq_outer_glow.cpp b/src/pq_outer_glow.cpp
+new file mode 100644
+index 0000000..1419c40
+--- /dev/null
++++ b/src/pq_outer_glow.cpp
+@@ -0,0 +1,100 @@
++#include "pq_outer_glow.h"
++#include "pq_outer_logic.h"
++#include <array>
++
++namespace pq::coexist {
++namespace {
++struct Busy {
++    bool& b; explicit Busy(bool& b_):b(b_){b=true;} ~Busy(){b=false;}
++};
++struct Depth {
++    IDirect3DSurface8* p=nullptr;
++    ~Depth(){if(p)p->Release();}
++};
++}
++
++bool OuterGlow::ClearOutlineBit() {
++    // Preserve the game's and HeadsUp's lower seven bits. Don't clear the stencil surface.
++    D3DVIEWPORT8 vp{};
++    DWORD save=0;
++    if (FAILED(d_->GetViewport(&vp))||!vp.Width||!vp.Height||
++        FAILED(d_->CreateStateBlock(D3DSBT_ALL,&save))) return false;
++    bool ok=SUCCEEDED(d_->SetVertexShader(D3DFVF_XYZRHW)) && SUCCEEDED(d_->SetPixelShader(0));
++    const auto set=[&](D3DRENDERSTATETYPE s,DWORD v){ok=SUCCEEDED(d_->SetRenderState(s,v))&&ok;};
++    set(D3DRS_COLORWRITEENABLE,0); set(D3DRS_ZENABLE,D3DZB_FALSE); set(D3DRS_ZWRITEENABLE,FALSE);
++    set(D3DRS_CULLMODE,D3DCULL_NONE); set(D3DRS_ALPHATESTENABLE,FALSE);
++    set(D3DRS_STENCILENABLE,TRUE);set(D3DRS_STENCILMASK,kOutlineBit);set(D3DRS_STENCILWRITEMASK,kOutlineBit);
++    set(D3DRS_STENCILFUNC,D3DCMP_ALWAYS);set(D3DRS_STENCILREF,0);
++    set(D3DRS_STENCILPASS,D3DSTENCILOP_ZERO);set(D3DRS_STENCILFAIL,D3DSTENCILOP_KEEP);set(D3DRS_STENCILZFAIL,D3DSTENCILOP_KEEP);
++    struct V {float x,y,z,w;};
++    const auto x=float(vp.X)-.5f,y=float(vp.Y)-.5f,w=float(vp.Width),h=float(vp.Height);
++    const V q[]={{x,y,0,1},{x+w,y,0,1},{x,y+h,0,1},{x+w,y+h,0,1}};
++    if(ok)ok=SUCCEEDED(d_->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP,2,q,sizeof(V)));
++    const bool restored=SUCCEEDED(d_->ApplyStateBlock(save));
++    d_->DeleteStateBlock(save);
++    return ok&&restored;
++}
++
++bool OuterGlow::Draw(Point point,DWORD color,D3DPRIMITIVETYPE type,UINT first,UINT n,UINT start,UINT count) {
++    if(!d_||busy_||failed_||type!=D3DPT_TRIANGLELIST||!count)return false;
++    DWORD st=1,z=0,write=0,blend=1,vs=0,ps=1;
++    const auto rs=[&](D3DRENDERSTATETYPE s,DWORD& v){return SUCCEEDED(d_->GetRenderState(s,&v));};
++    if(!rs(D3DRS_STENCILENABLE,st)||st||!rs(D3DRS_ZENABLE,z)||z!=D3DZB_TRUE||
++       !rs(D3DRS_ZWRITEENABLE,write)||!write||!rs(D3DRS_ALPHABLENDENABLE,blend)||blend||
++       FAILED(d_->GetVertexShader(&vs))||(!(vs&1)&&vs<0xf0000000u)||
++       FAILED(d_->GetPixelShader(&ps))||ps)return false;
++    D3DMATRIX world{},view{},proj{};D3DVIEWPORT8 vp{};
++    if(FAILED(d_->GetTransform(D3DTS_WORLD,&world))||FAILED(d_->GetTransform(D3DTS_VIEW,&view))||
++       FAILED(d_->GetTransform(D3DTS_PROJECTION,&proj))||FAILED(d_->GetViewport(&vp))||!vp.Width||!vp.Height)return false;
++    for(unsigned i=0;i<4;++i)for(unsigned j=0;j<4;++j)if(world.m[i][j]!=(i==j?1.f:0.f))return false;
++    if(!visible(point,view.m,proj.m))return false;
++    Depth depth;D3DSURFACE_DESC d{};
++    if(FAILED(d_->GetDepthStencilSurface(&depth.p))||!depth.p||FAILED(depth.p->GetDesc(&d))||d.Format!=D3DFMT_D24S8)return false;
++    if(sceneDepth_&&sceneDepth_!=depth.p)return false;
++    Busy busy(busy_);
++    if(!sceneDepth_) {
++        if(!ClearOutlineBit()){failed_=true;return false;}
++        sceneDepth_=depth.p;sceneDepth_->AddRef();
++    }
++
++    enum {Color,ZWrite,Stencil,Func,Ref,Mask,Write,Pass,Fail,ZFail,Fog,Factor};
++    constexpr D3DRENDERSTATETYPE states[]={D3DRS_COLORWRITEENABLE,D3DRS_ZWRITEENABLE,D3DRS_STENCILENABLE,
++        D3DRS_STENCILFUNC,D3DRS_STENCILREF,D3DRS_STENCILMASK,D3DRS_STENCILWRITEMASK,D3DRS_STENCILPASS,
++        D3DRS_STENCILFAIL,D3DRS_STENCILZFAIL,D3DRS_FOGENABLE,D3DRS_TEXTUREFACTOR};
++    constexpr D3DTEXTURESTAGESTATETYPE stages[]={D3DTSS_COLOROP,D3DTSS_COLORARG1,D3DTSS_ALPHAOP,D3DTSS_ALPHAARG1};
++    DWORD original[std::size(states)]{},stage[4]{},color1=0,alpha1=0;
++    for(size_t i=0;i<std::size(states);++i)if(!rs(states[i],original[i]))return false;
++    for(size_t i=0;i<4;++i)if(FAILED(d_->GetTextureStageState(0,stages[i],&stage[i])))return false;
++    if(FAILED(d_->GetTextureStageState(1,D3DTSS_COLOROP,&color1))||FAILED(d_->GetTextureStageState(1,D3DTSS_ALPHAOP,&alpha1)))return false;
++    bool ok=true;
++    const auto r=[&](size_t i,DWORD v){ok=SUCCEEDED(d_->SetRenderState(states[i],v))&&ok;};
++    const auto t=[&](DWORD i,D3DTEXTURESTAGESTATETYPE s,DWORD v){ok=SUCCEEDED(d_->SetTextureStageState(i,s,v))&&ok;};
++    r(Color,0);r(ZWrite,FALSE);r(Stencil,TRUE);r(Func,D3DCMP_ALWAYS);r(Ref,kOutlineBit);
++    r(Mask,kOutlineBit);r(Write,kOutlineBit);r(Pass,D3DSTENCILOP_REPLACE);r(Fail,D3DSTENCILOP_KEEP);r(ZFail,D3DSTENCILOP_KEEP);
++    // The unshifted NPC paints coverage, not color or depth, exactly as in the original approach.
++    if(ok)ok=SUCCEEDED(d_->DrawIndexedPrimitive(type,first,n,start,count));
++    r(Color,original[Color]);r(Func,D3DCMP_NOTEQUAL);r(Write,0);r(Pass,D3DSTENCILOP_KEEP);
++    r(Fog,FALSE);r(Factor,color|0xff000000u);
++    t(0,D3DTSS_COLOROP,D3DTOP_SELECTARG1);t(0,D3DTSS_COLORARG1,D3DTA_TFACTOR);
++    t(0,D3DTSS_ALPHAOP,D3DTOP_SELECTARG1);t(0,D3DTSS_ALPHAARG1,D3DTA_TEXTURE);
++    t(1,D3DTSS_COLOROP,D3DTOP_DISABLE);t(1,D3DTSS_ALPHAOP,D3DTOP_DISABLE);
++    constexpr float u=.70710678f;
++    constexpr float shifts[][2]={{1,0},{u,u},{0,1},{-u,u},{-1,0},{-u,-u},{0,-1},{u,-u}};
++    bool drew=false;
++    for(const auto& tap:shifts) {
++        if(!ok)break;
++        auto shifted=proj;
++        for(unsigned i=0;i<4;++i) {
++            shifted.m[i][0]+=(4.f*tap[0]/vp.Width)*proj.m[i][3];
++            shifted.m[i][1]+=(4.f*tap[1]/vp.Height)*proj.m[i][3];
++        }
++        ok=SUCCEEDED(d_->SetTransform(D3DTS_PROJECTION,&shifted));
++        if(ok){ok=SUCCEEDED(d_->DrawIndexedPrimitive(type,first,n,start,count));drew=drew||ok;}
++    }
++    if(FAILED(d_->SetTransform(D3DTS_PROJECTION,&proj))) failed_=true;
++    for(size_t i=0;i<std::size(states);++i)r(i,original[i]);
++    for(size_t i=0;i<4;++i)t(0,stages[i],stage[i]);
++    t(1,D3DTSS_COLOROP,color1);t(1,D3DTSS_ALPHAOP,alpha1);
++    return drew;
++}
++}
+diff --git a/src/pq_outer_glow.h b/src/pq_outer_glow.h
+new file mode 100644
+index 0000000..d523367
+--- /dev/null
++++ b/src/pq_outer_glow.h
+@@ -0,0 +1,17 @@
++#pragma once
++#include "Ashita.h"
++#include "visibility.h"
++namespace pq::coexist {
++class OuterGlow {
++    IDirect3DDevice8* d_=nullptr;
++    IDirect3DSurface8* sceneDepth_=nullptr;
++    bool busy_=false, failed_=false;
++    bool ClearOutlineBit();
++public:
++    ~OuterGlow(){NewFrame();}
++    void Device(IDirect3DDevice8* d){NewFrame();d_=d;}
++    void NewFrame(){if(sceneDepth_)sceneDepth_->Release();sceneDepth_=nullptr;failed_=false;}
++    bool Drawing() const {return busy_;}
++    bool Draw(Point,DWORD,D3DPRIMITIVETYPE,UINT,UINT,UINT,UINT);
++};
++}
+diff --git a/src/pq_outer_logic.h b/src/pq_outer_logic.h
+new file mode 100644
+index 0000000..de69243
+--- /dev/null
++++ b/src/pq_outer_logic.h
+@@ -0,0 +1,13 @@
++#pragma once
++#include <cstdint>
++namespace pq::coexist {
++inline constexpr uint32_t kOutlineBit=0x80u;
++// Stock classifier uses one stencil ref per outlined actor, starting at 1.
++// Use a conservative bound below the reserved bit and refuse crowded scenes.
++inline constexpr uint32_t kActorsCeiling=96;
++inline constexpr bool CanReserve(uint32_t active){return active<kActorsCeiling;}
++inline constexpr uint8_t MergeStencil(uint8_t old,uint8_t next,uint8_t mask) {
++    return uint8_t((old&~mask)|(next&mask));
++}
++inline constexpr bool DrawEdge(uint8_t stencil){return (stencil&kOutlineBit)==0;}
++}
+diff --git a/src/pq_stock_gate.cpp b/src/pq_stock_gate.cpp
+new file mode 100644
+index 0000000..c0737be
+--- /dev/null
++++ b/src/pq_stock_gate.cpp
+@@ -0,0 +1,65 @@
++// Review-only compatibility path. Doesn't install or modify a hook.
++#include "pq_stock_gate.h"
++#include "native_locate.h"
++#include "observer_attribution.h"
++namespace pq::observer {
++bool readable(const void* p, size_t n, const void* image=nullptr) {
++    MEMORY_BASIC_INFORMATION m{};
++    if(!p || !VirtualQuery(p,&m,sizeof(m)) || m.State!=MEM_COMMIT ||
++       (m.Protect&(PAGE_NOACCESS|PAGE_GUARD)) || m.Protect==PAGE_EXECUTE ||
++       (image && m.AllocationBase!=image)) return false;
++    const auto delta=uintptr_t(p)-uintptr_t(m.BaseAddress);
++    return delta<=m.RegionSize && n<=m.RegionSize-delta;
++}
++
++headsup::ImageSection executable(HMODULE h) {
++    auto* base=reinterpret_cast<const uint8_t*>(h);
++    if(!readable(base,sizeof(IMAGE_DOS_HEADER),h)) return {};
++    const auto* dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
++    if(dos->e_magic!=IMAGE_DOS_SIGNATURE || dos->e_lfanew<=0 || dos->e_lfanew>16384) return {};
++    const auto* nt=reinterpret_cast<const IMAGE_NT_HEADERS32*>(base+dos->e_lfanew);
++    if(!readable(nt,sizeof(*nt),h) || nt->Signature!=IMAGE_NT_SIGNATURE ||
++       nt->OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR32_MAGIC || nt->FileHeader.NumberOfSections>32) return {};
++    auto* s=IMAGE_FIRST_SECTION(nt);
++    if(!readable(s,sizeof(*s)*nt->FileHeader.NumberOfSections,h)) return {};
++    for(unsigned i=0;i<nt->FileHeader.NumberOfSections;++i) {
++        if(!(s[i].Characteristics&IMAGE_SCN_MEM_EXECUTE)) continue;
++        const uint32_t at=s[i].VirtualAddress, n=s[i].Misc.VirtualSize, span=nt->OptionalHeader.SizeOfImage;
++        if(at>=span || n>span-at || !readable(base+at,n,h)) return {};
++        return {at,base+at,n};
++    }
++    return {};
++}
++
++StockGate resolve_gate() {
++    const auto game=GetModuleHandleA("FFXiMain.dll");
++    const auto stock=GetModuleHandleA("HeadsUp.dll");
++    if(!game || !stock) return {};
++    const auto gameText=executable(game), stockText=executable(stock);
++    if(!gameText.bytes || !stockText.bytes) return {};
++    const auto draws=headsup::LocateModelDraws(gameText);
++    if(draws.problem!=headsup::LocateProblem::None || draws.calls.size()!=2) return {};
++    const auto gate=uint32_t(uintptr_t(game))+draws.draw;
++    const auto offset=gate-uint32_t(uintptr_t(stockText.bytes));
++    if(offset>stockText.size || GateBytes>stockText.size-offset) return {};
++    const auto bytes=std::span(stockText.bytes+offset,GateBytes);
++    const auto marker=return_marker(bytes,gate);
++    if (!marker) return {};
++    const auto* depth=reinterpret_cast<const uint32_t*>(word(bytes,2));
++    const auto* actors=reinterpret_cast<const uint32_t*>(word(bytes,30));
++    if (!readable(depth,4,stock) || !readable(actors,32,stock) ||
++        uintptr_t(depth)%4 || uintptr_t(actors)%4) return {};
++    return {stock,marker,depth,actors};
++}
++
++
++uint32_t CurrentActor(StockGate g) {
++    // Read only the currently active slot, not stale words on a larger stack.
++    if (!g.image || GetModuleHandleA("HeadsUp.dll")!=g.image ||
++        !readable(g.depth,4,g.image) || !readable(g.actors,32,g.image)) return 0;
++    const auto d=*static_cast<const volatile uint32_t*>(g.depth);
++    if (!d || d>=8) return 0; // deepest level can be an untracked nested draw
++    const auto actor=static_cast<const volatile uint32_t*>(g.actors)[d-1];
++    return d==*static_cast<const volatile uint32_t*>(g.depth)?actor:0;
++}
++}
+diff --git a/src/pq_stock_gate.h b/src/pq_stock_gate.h
+new file mode 100644
+index 0000000..4b16788
+--- /dev/null
++++ b/src/pq_stock_gate.h
+@@ -0,0 +1,7 @@
++#pragma once
++#include "Ashita.h"
++namespace pq::observer {
++struct StockGate { HMODULE image=nullptr; uint32_t marker=0; const uint32_t* depth=nullptr; const uint32_t* actors=nullptr; };
++StockGate resolve_gate();
++uint32_t CurrentActor(StockGate gate);
++}
+diff --git a/src/visibility.h b/src/visibility.h
+new file mode 100644
+index 0000000..09a1e66
+--- /dev/null
++++ b/src/visibility.h
+@@ -0,0 +1,20 @@
++#pragma once
++#include <cmath>
++namespace pq::coexist {
++struct Point { float x,y,z,w; };
++using Matrix=float[4][4];
++inline Point transform(Point p,const Matrix& m) {
++    return { p.x*m[0][0]+p.y*m[1][0]+p.z*m[2][0]+p.w*m[3][0],
++             p.x*m[0][1]+p.y*m[1][1]+p.z*m[2][1]+p.w*m[3][1],
++             p.x*m[0][2]+p.y*m[1][2]+p.z*m[2][2]+p.w*m[3][2],
++             p.x*m[0][3]+p.y*m[1][3]+p.z*m[2][3]+p.w*m[3][3] };
++}
++inline bool onscreen(Point p) {
++    return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z)&&std::isfinite(p.w) &&
++           p.w>0.0f && p.x>=-p.w && p.x<=p.w && p.y>=-p.w && p.y<=p.w &&
++           p.z>=0.0f && p.z<=p.w;
++}
++inline bool visible(Point p,const Matrix& view,const Matrix& projection) {
++    return onscreen(transform(transform(p,view),projection));
++}
++}

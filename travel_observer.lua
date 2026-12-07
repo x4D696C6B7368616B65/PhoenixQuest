@@ -2,15 +2,56 @@
 -- argument 4 is temporary supply availability and must never be used as history.
 local T=require('travel')
 local D=require('travel_planner_data')
+local Packet=require('packet_event')
 local M={guards={}}
 for _,g in ipairs(D.guards) do M.guards[g.id]=g end
 local function uint(s,offset,n)
     local v=0;for i=n-1,0,-1 do v=v*256+s:byte(offset+i+1) end;return v
 end
+-- Phoenix beta 72d0ff1: ordinary city teleporter events pass the
+-- level-filtered (zero=offered) menu mask as argument 8. This is distinct
+-- from the permanent completion bitmask in the city guard menu.
+local teleporter={
+    [17723597]={nation=0,zone=231,index=205,event=716},
+    [17735859]={nation=1,zone=234,index=179,event=581},
+    [17760439]={nation=2,zone=240,index=183,event=552},
+}
+local function offer(c,s,live,g,now)
+    if not live or not live.owner or not (c.mog_rank and c.mog_rank.owner==live.owner)
+        or live.zone~=g.zone or live.nation~=g.nation then return false end
+    if uint(s,0x28,2)~=g.index or uint(s,0x2A,2)~=g.zone or uint(s,0x2C,2)~=g.event or
+       uint(s,0x2E,2)~=8 or uint(s,0x30,2)~=g.zone or uint(s,0x32,2)~=0 then return false end
+    if uint(s,24,4)~=0 or uint(s,28,4)~=g.nation*257 then return false end
+    local level=uint(s,32,4)
+    if level<1 or level>99 then return false end
+    local mask=uint(s,36,4)
+    -- Reject non-menu variants. The low five non-destination bits are set.
+    if mask%32~=31 or mask>=2^30 then return false end
+    local p=T.ensure(c);local owner=live.owner;local key=tostring(g.nation)
+    if type(p.observed_op_departures[owner])~='table' then p.observed_op_departures[owner]={} end
+    local namespace=p.observed_op_departures[owner]
+    local entries=namespace[key]
+    if type(entries)~='table' then entries={};namespace[key]=entries end
+    now=now or os.time()
+    local guard=p.observed_outposts[key]
+    local guard_seen=type(guard)=='table' and tonumber(guard.seen) or 0
+    local changed=false
+    for _,r in ipairs(T.rows) do
+        if r.kind=='outpost' and level>=r.warp_level and math.floor(mask/2^(r.region+4))%2==0 then
+            local seen=entries[r.id]
+            if type(seen)~='number' or seen>now or now-seen>=60 or seen<=guard_seen then
+                entries[r.id]=now;changed=true
+            end
+        end
+    end
+    return changed
+end
 function M.ingest(c,e,live,now)
-    if e.id~=0x034 or e.injected or e.blocked or type(e.data)~='string' or #e.data<0x34 then return false end
-    if e.size and (e.size<0x34 or e.size>#e.data) then return false end
-    local s=e.data;local g=M.guards[uint(s,4,4)]
+    e=Packet.read(e)
+    if not e or e.id~=0x034 or e.size~=52 then return false end
+    local s=e.data;local npc=uint(s,4,4)
+    if teleporter[npc] then return offer(c,s,live,teleporter[npc],now) end
+    local g=M.guards[npc]
     if not g or not live or live.zone~=g.zone then return false end
     if uint(s,0x28,2)~=g.index or uint(s,0x2A,2)~=g.zone or uint(s,0x2C,2)~=g.event then return false end
     local a1,a6=uint(s,8,4),uint(s,28,4)
@@ -32,7 +73,6 @@ end
 -- Published Phoenix Whitegate Runic Portal event 101 passes the player's saved
 -- Runic Portal mask as event argument 2. Azouph event 131 is the registered
 -- field return menu (124 is the first-use offer, not a completed unlock).
-local Packet=require('packet_event')
 local portals={
     ['portal-azouph-isle']=2,['portal-dvucca-isle']=4,['portal-mamool-ja']=8,
     ['portal-halvung']=16,['portal-ilrusi-atoll']=32,['portal-nyzul-isle']=64,

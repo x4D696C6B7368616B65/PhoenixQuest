@@ -9,7 +9,7 @@ for _,r in ipairs(M.rows) do
 end
 local function integer(v,lo,hi) return type(v)=='number' and v==v and v%1==0 and v>=lo and v<=hi end
 local function call(f) local ok,v=pcall(f);if ok then return v end end
-local table_fields={'progress','tracked','confirmed','dismissed','outposts','observed_outposts','visited'}
+local table_fields={'progress','tracked','confirmed','dismissed','outposts','observed_outposts','observed_op_departures','visited'}
 local field_defaults={category={0,0,6},filter={0,0,3},panel={0,0,5},auto_limit={3,1,6},op_gate={1,0,2}}
 local toggle_defaults={automatic=true,region=true}
 function M.ensure(c)
@@ -118,6 +118,22 @@ function M.access(c,state,r,counts)
     if p.confirmed[r.id]==true then return result(true,'your unlock note') end
     return result(nil,'unlock not yet observed')
 end
+-- A city teleporter's menu proves access offered at that moment, never
+-- completion of a supply run. Fleet overrides and level gates make a
+-- closed entry inconclusive; only a positive recent receipt suppresses a nudge.
+function M.op_destination_offered(c,state,id,now)
+    local live=M.live
+    if not live.owner or not state or state.owner~=live.owner or state.bound_config~=c
+        or not integer(live.nation,0,2) then return false end
+    local p=M.ensure(c)
+    local by_owner=p.observed_op_departures[live.owner]
+    local snapshot=type(by_owner)=='table' and by_owner[tostring(live.nation)]
+    local seen=type(snapshot)=='table' and snapshot[id]
+    local guard=p.observed_outposts[tostring(live.nation)]
+    now=now or os.time()
+    return type(seen)=='number' and seen<=now and now-seen<=86400
+        and not (type(guard)=='table' and type(guard.seen)=='number' and guard.seen>=seen)
+end
 function M.status(c,state,r,counts)
     local p=M.ensure(c);local done=p.progress[r.id] or {};local n=0;local nextstep
     for _,s in ipairs(r.steps) do if done[s.id] then n=n+1 elseif not nextstep then nextstep=s end end
@@ -169,12 +185,18 @@ function M.tracker_rows(c,state,counts)
     local out={};local p=M.ensure(c)
     for _,r in ipairs(M.rows) do
         local s=p.tracked[r.id]==true and M.status(c,state,r,counts)
-        if s and s.tracked and not s.confirmed then
+        if s and s.tracked and not s.confirmed and
+           not (r.kind=='outpost' and M.op_destination_offered(c,state,r.id)) then
             local row={id='travel:'..r.id,key=r.id,kind='travel',title=r.name,
                 objective=s.next_step and s.next_step.title or 'Verify the travel benefit in game',
                 location=Steps.location(s.next_step and s.next_step.zone and s.next_step or {where=r.where},M.routes.zone_names[r.starter or (r.zones or {})[1]]),
                 hint=s.next_step and s.next_step.hint,
                 progress=s.count..' / '..s.total..' personal checks | '..s.label}
+            if r.kind=='outpost' and s.access.value==nil and (M.live.keys or {})[r.supply_key]~=true then
+                row.objective='Check registration at your home-city Conquest guard'
+                row.location='Your nation | Conquest gate guard'
+                row.hint='Open the normal guard menu. Unread history is not an unfinished supply run.'
+            end
             if r.kind=='portal' and s.access.value==nil then
                 row.objective='Check registration at the Whitegate Runic Portal'
                 row.location='Aht Urhgan Whitegate | Chamber of Passage'

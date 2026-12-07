@@ -35,11 +35,11 @@ function M.draw(imgui,ctx)
     if not state or state.owner~=rank.owner then state={owner=rank.owner,roles=false,options=false};M.views[ctx.config]=state end
     local color=rank.effects[1]and v.color or Theme.colors.text
     text(imgui,color,'TELETAXI | '..v.name)
-    text(imgui,Theme.colors.text,string.format('%d qualifying passengers | %d successful rides',p.credits,p.rides))
-    text(imgui,Theme.colors.muted,string.format('%d group teleports | %d Warp II rides',p.teleports,p.warp2))
-    local received=require('travel_roles')
+    local totals=T.totals(ctx.config)
+    text(imgui,Theme.colors.text,string.format('%d qualifying passengers | %d successful rides',totals.credits,totals.rides))
+    text(imgui,Theme.colors.muted,string.format('%d group teleports | %d Warp II rides',totals.teleports,totals.warp2))
     text(imgui,Theme.colors.text,string.format('Teleports received: %d | Warp II received: %d',
-        received.count(ctx.config,'teleport_receiver'),received.count(ctx.config,'warp_receiver')))
+        totals.teleports_received,totals.warp2_received))
     local item_total,item_rows=require('warp_item_uses').view(ctx.config)
     text(imgui,Theme.colors.text,'Warp items used: '..item_total)
     require('activity_goals_ui').draw(imgui,ctx,'taxi')

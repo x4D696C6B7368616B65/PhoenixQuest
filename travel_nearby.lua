@@ -102,7 +102,8 @@ function M.opportunities(c,state,counts,now,all)
         if scope and not s.confirmed and s.quest and s.quest.active==nil and s.quest.done==0 and not s.quest.completed
             and not (r.min_level and T.live.level and T.live.level<r.min_level)
             and not Steps.hidden(c,state,r.quest) then uncertain[r.id]=true end
-        if scope and local_start and not s.confirmed  and not (r.quest~='' and Steps.hidden(c,state,r.quest)) then
+        local offered=r.kind=='outpost' and T.op_destination_offered(c,state,r.id,now)
+        if scope and local_start and not s.confirmed and not offered and not (r.quest~='' and Steps.hidden(c,state,r.quest)) then
             local row={id='travel:'..r.id,key=r.id,kind='travel',title=r.name,location=r.where,
                 progress=label..' | '..s.label,scope=scope,priority=50,automatic=true,quest_key=r.quest~='' and r.quest or nil}
             if r.kind=='outpost' then

@@ -8,6 +8,7 @@ local fmt=require('commerce_ui').number
 local Eligibility=require('reward_eligibility')
 local kitchen=require('craft_cosmetics').fixed.synth_kitchen
 local Gathering=require('gathering')
+local Taxi=require('tele_taxi')
 local M={}
 local empty={}
 local function tab(t)return type(t)=='table' and t or empty end
@@ -21,7 +22,9 @@ function M.snapshot(c,now,counts)
     if type(p.owner)~='string' or p.owner=='' then return end
     local s=tab(p.stats);local h=tab(p.craft_history);local synth=tab(h.total)
     local cooking=tab(tab(h.crafts).Cooking);local g=tab(p.gathering);local fishing=Gathering.catch_summary(g)
-    local commerce=tab(p.commerce);local trade=tab(commerce.counts)
+    local commerce=tab(p.commerce);local trade=tab(commerce.counts);local trade_gil=tab(commerce.gil)
+    local garden=tab(p.garden);local plants=tab(garden.counts)
+    local chat=tab(tab(p.chatter).counts);local gather=tab(g.counts);local taxi=Taxi.totals(c)
     local pets=tab(tab(p.pets).counts);local mishap_rank=Eligibility.tier(kitchen.thresholds,n(cooking.failed))
     local life=tab(p.life);local l=tab(life.counts);local pirates=tab(life.pirate_encounters)
     local visits=owned(p,'zone_visits')
@@ -31,10 +34,12 @@ function M.snapshot(c,now,counts)
     for _,record in pairs(tab(tab(p.hunts).records))do
         local r=tab(record);claims=claims+n(r.claims);kills=kills+n(r.kills)
     end
-    local wins,losses=0,0
+    local wins,losses,unknown=0,0,0
     for _,run in ipairs(tab(tab(p.bcnm).runs))do
         local r=tab(run)
-        if r.result=='win' then wins=wins+1 elseif r.result=='loss' then losses=losses+1 end
+        if type(run)=='table' then
+            if r.result=='win' then wins=wins+1 elseif r.result=='loss' then losses=losses+1 else unknown=unknown+1 end
+        end
     end
     local deaths,revivals,bloodwarps=0,0,0
     local jobs=tab(owned(p,'job_life').by_job)
@@ -54,6 +59,9 @@ function M.snapshot(c,now,counts)
         row('Fish landed',fishing.fish)..' | '..row('Non-fish items caught',fishing.items),
     }
     if fishing.legacy>0 then craft_rows[#craft_rows+1]=row('Earlier catches (unsplit)',fishing.legacy)end
+    craft_rows[#craft_rows+1]=row('Mining finds',gather.mining)..' | '..row('Logging finds',gather.logging)
+    craft_rows[#craft_rows+1]=row('Harvesting finds',gather.harvesting)..' | '..row('Excavation finds',gather.excavation)
+    craft_rows[#craft_rows+1]=row('Chocobo digging finds',gather.digging)
     return {
         headline='PhoenixQuest level '..level..(merits>0 and (' | Merits: '..fmt(merits)) or '')..' | '..fmt(xp)..' total XP',
         xp=row('XP today',day.key==Clock.day(now) and day.xp)..' | '..row('XP this week',week.key==Clock.week(now) and week.xp),
@@ -68,22 +76,41 @@ function M.snapshot(c,now,counts)
                 row('Tracked defeats',tab(tab(p.monsters).cycle).total),row('Personal NM claims',claims),
                 row('NM victories',kills),row('BCNM wins',wins)..' | '..row('Losses',losses),
                 row('Deaths',deaths)..' | '..row('Revivals',revivals)..' | '..row('Blood warps',bloodwarps),
-            }},
+                row('BCNM outcomes unknown',unknown),
+            },detail='NM journal',detail_label='NM history'},
             {name='Travel',rows={
                 row('Unique zones',loc.zones)..' | '..row('Known regions',loc.regions),
                 row('Boat boardings',l.boats)..' | '..row('Pirate encounters',n(pirates['227'])+n(pirates['228'])),
-                row('Teleports received',tab(tr.teleport_receiver).credits)..' | '..row('Warp II received',tab(tr.warp_receiver).credits),
+                row('Teleports received',taxi.teleports_received)..' | '..row('Warp II received',taxi.warp2_received),
                 row('Warp self-casts',tab(tr.warp_self).casts)..' | '..row('Warp items used',(require('warp_item_uses').view(c,true))),
-            }},
+                row('Airship boardings',tab(tr.airships).credits),
+                row('TeleTaxi rides given',taxi.rides)..' | '..row('Passenger trips',taxi.passengers),
+                row('Group Teleports given',taxi.teleports)..' | '..row('Warp II rides given',taxi.warp2),
+                row('Taxi rank credits',taxi.credits),
+            },detail='TeleTaxi',detail_label='Taxi details'},
             {name='Money & trade',rows={
                 row('Recorded gil in',commerce.flow_in)..' | '..row('Recorded gil out',commerce.flow_out),
-                row('Successful deals',commerce.successful),row('Denied AH bids',trade.ah_denied),
-            }},
+                row('Successful deals',commerce.successful)..' | '..row('Denied AH bids',trade.ah_denied),
+                row('AH purchases',trade.ah_buy)..' | '..row('AH listings',trade.ah_list),
+                row('Gil spent on AH buys',trade_gil.ah_buy),
+                row('NPC purchases',trade.npc_buy)..' | '..row('NPC sales',trade.npc_sell),
+            },detail='Money & trade',detail_label='Trade history'},
             {name='Everyday',rows={
                 row('NPC interactions',l.npc_talk)..' | '..row('Door interactions',l.doors),
-                row('Chocobo visits',l.chocobo_pet)..' | '..row('Paid rentals',tab(p.taxi).rentals),
+                row('Chocobo visits',l.chocobo_pet)..' | '..row('Paid rentals',taxi.rentals),
                 row('Jugs used',pets.jug)..' | '..row('Pet food used',pets.petfood),
-            }},
+                row('Successful pet charms',pets.charm)..' | '..row('Pets released',pets.release),
+            },detail='Mog life',detail_label='Interaction details'},
+            {name='Gardening',rows={
+                row('Plantings',plants.plant)..' | '..row('Harvests',plants.harvest),
+                row('Plant checks',plants.examine)..' | '..row('Feedings',plants.feed),
+                row('Gardening XP',garden.xp),
+            },detail='Gardening',detail_label='Garden planner'},
+            {name='Chat',rows={
+                row('Linkshell messages sent',chat.shellchat),
+                row('Party messages',chat.partychat)..' | '..row('Say messages',chat.say),
+                row('Shouts',chat.shout)..' | '..row('Yells',chat.yell),
+            },detail='Chat ranks',detail_label='Chat details'},
         },
     }
 end
@@ -104,6 +131,10 @@ function M.draw(i,ctx)
         i.BeginGroup()
         text(i,color.accent,group.name,cw)
         for _,label in ipairs(group.rows)do text(i,color.text,label,cw)end
+        if group.detail and ctx.open_stats_detail and type(i.SmallButton)=='function' and
+            i.SmallButton(group.detail_label..'##pq_stats_'..group.detail) then
+            ctx.open_stats_detail(group.detail)
+        end
         i.Dummy({cw,0})
         i.EndGroup()
     end

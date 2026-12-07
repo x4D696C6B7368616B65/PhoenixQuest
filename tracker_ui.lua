@@ -81,7 +81,7 @@ local function drag(ctx,p,shift)
         imgui.SetWindowPos({p.x[1],p.y[1]})
     end
 end
-function M.reset() require('journal_order_ui').reset();M.config=nil;M.pager={};M.turn=nil;M.scroll_pending=nil;M.apply_position=true;M.position_dirty=false;M.drag=nil;require('tracker_steps').reset();require('immortal_route_choice_ui').reset_journal();Completion.reset() end
+function M.reset() require('journal_order_ui').reset();M.config=nil;M.pager={};M.turn=nil;M.scroll_pending=nil;M.apply_position=true;M.position_dirty=false;M.apply_size=true;M.size_mode=nil;M.size_dirty=false;M.drag=nil;require('tracker_steps').reset();require('immortal_route_choice_ui').reset_journal();Completion.reset() end
 local function open(ctx,row)
     if row.kind=='town_prep' then return end
     if not row.completed_hold and not M.drag and not shift_down() and not T.ensure(ctx.config).clickthrough[1] then
@@ -156,11 +156,27 @@ local function craft_section(ctx,p,rows,shift,total)
     end
     end
 end
+-- Compact keeps its original auto height. Resizable stores a separate size
+-- locally rather than relying on ImGui's shared ini.
+local function finish_hidden(ctx)
+    M.drag=nil;M.apply_size=true
+    if M.position_dirty or M.size_dirty then
+        M.position_dirty=false;M.size_dirty=false;ctx.save()
+    end
+end
+local function keep_window_size(p,w,h)
+    local sz=T.resize
+    w=math.max(sz.min_width,math.min(sz.max_width,math.floor(w+.5)))
+    h=math.max(sz.min_height,math.min(sz.max_height,math.floor(h+.5)))
+    if w~=p.manual_width[1] or h~=p.manual_height[1] then
+        p.manual_width[1]=w;p.manual_height[1]=h;M.size_dirty=true
+    end
+end
 function M.draw(ctx)
     local p=T.ensure(ctx.config)
     if M.config~=ctx.config then M.reset();M.config=ctx.config end
     if not p.enabled[1] then
-        Completion.reset();M.drag=nil;if M.position_dirty then M.position_dirty=false;ctx.save() end;return
+        Completion.reset();finish_hidden(ctx);return
     end
     local now=os.time();local clock=type(imgui.GetTime)=='function' and imgui.GetTime() or now
     local rows=T.rows(ctx.config,ctx.state,ctx.counts,now,ctx)
@@ -171,7 +187,7 @@ function M.draw(ctx)
     local garden_summary=garden_view and garden_view.summary
     local gs=ctx.config.mog_rank and ctx.config.mog_rank.garden
     if #rows==0 and not garden_summary and not coach then
-        M.drag=nil;if M.position_dirty then M.position_dirty=false;ctx.save() end;return
+        finish_hidden(ctx);return
     end -- no empty overlay over the game
     local cards,craft_count=Pages.cards(ctx.config,rows,garden_summary,p.crafts_collapsed[1],Order)
     local page=Pages.window(M.pager,cards,p.page_rows[1],M.turn)
@@ -180,19 +196,29 @@ function M.draw(ctx)
     local shift=shift_down()
     local scope=Theme.push(imgui,ctx.config,true)
     imgui.PushStyleVar(4,0)
-    imgui.SetNextWindowSize({p.width[1],0})
+    local manual=p.manual_size[1]
+    local width=manual and p.manual_width[1] or p.width[1]
+    local sz=T.resize
+    local native=manual and type(imgui.GetWindowSize)=='function' and type(imgui.SetNextWindowSizeConstraints)=='function'
+    local applying=not native or M.apply_size or M.size_mode~=manual
+    if native then imgui.SetNextWindowSizeConstraints({sz.min_width,sz.min_height},{sz.max_width,sz.max_height}) end
+    if applying then imgui.SetNextWindowSize({width,manual and p.manual_height[1] or 0}) end
+    M.apply_size=false;M.size_mode=manual
     if M.apply_position and type(imgui.SetNextWindowPos)=='function' then
         if not p.positioned and type(imgui.GetMainViewport)=='function' then
             local ok,x=pcall(function()return imgui.GetMainViewport():GetCenter().x end)
-            if ok and type(x)=='number' and x>0 then p.x[1]=math.max(0,math.floor(x*2-p.width[1]-32)) end
+            if ok and type(x)=='number' and x>0 then p.x[1]=math.max(0,math.floor(x*2-width-32)) end
         end
         p.positioned=true
         imgui.SetNextWindowPos({p.x[1],p.y[1]});M.apply_position=false
     end
     local opacity=p.solid_background[1] and 1 or p.opacity[1]
     imgui.SetNextWindowBgAlpha(opacity)
-    -- No resize/scroll/collapse, auto height, no shared ini position, no focus steal.
-    local flags=2+8+16+32+64+256+4096+8192+65536+131072
+    -- Parent does not scroll; the cards pane handles overflow in either mode.
+    local flags=8+16+32+256+4096+8192+65536+131072
+    if not manual then flags=flags+64 end
+    local can_resize=native and not p.clickthrough[1] and not shift
+    if not can_resize then flags=flags+2 end
     if opacity==0 then flags=flags+128 end -- NoBackground also removes the window border.
     if p.locked[1] then flags=flags+1 end
     if p.locked[1] or shift then flags=flags+4 end -- custom Shift drag must not also trigger native window movement.
@@ -200,7 +226,14 @@ function M.draw(ctx)
     local visible=p.enabled[1]
     if imgui.Begin('MogJournal##phoenixquest_tracker',p.enabled,flags) then
         drag(ctx,p,shift)
-        local Frame=require('rank_frame');local frame=Frame.begin(imgui,ctx.config,p.width[1])
+        if native then
+            local w,h=point(imgui.GetWindowSize)
+            if w and h and w>0 and h>0 then
+                width=w
+                if can_resize and not applying then keep_window_size(p,w,h) end
+            end
+        end
+        local Frame=require('rank_frame');local frame=Frame.begin(imgui,ctx.config,width)
         local Rank=require('mog_rank');local rank=Rank.view(ctx.config);local rp=Rank.ensure(ctx.config)
         local pulse=require('progress_celebration').effect(ctx.config,rank.color,nil,rank.multiplier)
         aligned(rp.effects[1] and (pulse and pulse.color or rank.color) or gold,'MogJournal',p)
@@ -222,7 +255,13 @@ function M.draw(ctx)
         local scroll=M.scroll_pending
         if scroll and type(imgui.SetNextWindowScroll)=='function'then imgui.SetNextWindowScroll({0,0});scroll=false;M.scroll_pending=nil end
         imgui.PushStyleColor(_G.ImGuiCol_ChildBg or 3,{0,0,0,0}) -- Preserve the tracker background/opacity setting.
-        local child=imgui.BeginChild('##mogjournal_cards',{0,Pages.height(p.page_rows[1],line,screen)},0,0)
+        local height=Pages.height(p.page_rows[1],line,screen)
+        if manual and type(imgui.GetContentRegionAvail)=='function' then
+            local avail=component(imgui.GetContentRegionAvail(),'y',2)
+            local frame_height=type(imgui.GetFrameHeightWithSpacing)=='function' and imgui.GetFrameHeightWithSpacing() or 30
+            if avail then height=math.max(1,math.floor(avail-(p.locked[1] and 0 or frame_height))) end
+        end
+        local child=imgui.BeginChild('##mogjournal_cards',{0,height},0,0)
         if child~=false then
         if scroll and type(imgui.SetScrollY)=='function'then imgui.SetScrollY(0);M.scroll_pending=nil end
         if coach then
@@ -393,8 +432,12 @@ function M.draw(ctx)
         Frame.draw(imgui,ctx.config,rank,frame)
     end
     imgui.End();imgui.PopStyleVar();Theme.pop(imgui,scope)
-    if visible~=p.enabled[1] then ctx.save() end
-    if M.position_dirty and not M.drag and (p.locked[1] or os.time()>M.last_move) then M.position_dirty=false;ctx.save() end
+    local changed=visible~=p.enabled[1]
+    if M.position_dirty and not M.drag and (p.locked[1] or os.time()>M.last_move) then M.position_dirty=false;changed=true end
+    if M.size_dirty and (not p.enabled[1] or type(imgui.IsMouseDown)~='function' or not imgui.IsMouseDown(0)) then
+        M.size_dirty=false;changed=true
+    end
+    if changed then ctx.save() end
 end
 function M.page(direction,config)
     if config and M.config~=config then M.reset();M.config=config end
@@ -439,13 +482,23 @@ function M.settings(ctx)
     Help.fit(imgui,'Text alignment')
     if imgui.Combo('Text alignment',p.alignment,'Left\0Right\0\0') then ctx.save() end
     Help.tip(imgui,'Align each line to the left or right edge. Words keep their normal reading order.')
-    local old_width=p.width[1]
-    Help.fit(imgui,'Tracker width')
-    if imgui.SliderInt('Tracker width',p.width,260,600) then
-        if p.alignment[1]==1 and p.positioned then p.x[1]=math.max(0,p.x[1]+old_width-p.width[1]);M.apply_position=true end
-        ctx.save()
+    local sz=T.resize
+    if imgui.Checkbox('Resizable MogJournal',p.manual_size) then M.apply_size=true;M.size_dirty=false;ctx.save() end
+    Help.tip(imgui,'Off keeps Compact with automatic height. On lets you drag the bottom-right corner when click-through is off, or use the sliders below. Both modes keep their own size.')
+    if p.manual_size[1] then
+        Help.fit(imgui,'MogJournal width')
+        local changed=imgui.SliderInt('MogJournal width',p.manual_width,sz.min_width,sz.max_width)
+        Help.fit(imgui,'MogJournal height')
+        if imgui.SliderInt('MogJournal height',p.manual_height,sz.min_height,sz.max_height) then changed=true end
+        if changed then M.apply_size=true;M.size_dirty=false;ctx.save() end
+    else
+        local old_width=p.width[1]
+        Help.fit(imgui,'Compact width')
+        if imgui.SliderInt('Compact width',p.width,sz.min_width,sz.max_width) then
+            if p.alignment[1]==1 and p.positioned then p.x[1]=math.max(0,p.x[1]+old_width-p.width[1]);M.apply_position=true end
+            ctx.save()
+        end
     end
-    Help.tip(imgui,'Set the journal width. Long lines wrap; a right-aligned journal keeps its right edge when possible.')
     Help.fit(imgui,'Cards per page')
     if imgui.SliderInt('Cards per page',p.page_rows,1,Pages.max) then ctx.save() end
     Help.tip(imgui,'One limit for objectives, travel, crafting and garden. Prev / Next cycles through the rest. Long instructions scroll inside the card panel.')

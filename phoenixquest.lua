@@ -1,7 +1,7 @@
 require('common')
 addon.name='phoenixquest'
 addon.author='Phoenix Quest'
-addon.version='0.44.249'
+addon.version='0.44.259'
 addon.desc='Read-only quest and mission detection, goals and inventory HUD'
 local detector=require('detector')
 local navigation_save=require('navigation_save')
@@ -601,7 +601,7 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
         progression_context=require('progression_handoff_host').prepare(config,state,AshitaCore,settings,require('demo_showcase').live~=nil)
     end
     if e.id==0x056 and not progression_context then require('progression_handoff_host').reset(config)end
-    if e.id==0x00A or e.id==0x00B then npc_quest_markers:fence(state);require('progression_handoff_host').zone(config,state,e)end
+    if e.id==0x00A or e.id==0x00B then require('npc_model_glow').clear(AshitaCore);require('npc_op_glow_rules').clear_return_offer();require('npc_whitegate_glow_rules').clear();npc_quest_markers:fence(state);require('progression_handoff_host').zone(config,state,e)end
     local journal_admitted=true
     local journal_updated,reward_updated=false,false
     if e.id==0x056 then
@@ -808,6 +808,13 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
         if fame.ingest(config,e,fame.context(AshitaCore,settings),os.time()) then save() end
     end
     if travel_observer.ingest(config,e,travel.live,os.time()) then save() end
+    if e.id==0x034 or e.id==0x032 then
+        local live=travel.live
+        if live.owner and live.owner==state.owner and state.bound_config==config and journal_cache.owner(settings)==live.owner then
+            if e.id==0x034 then require('npc_op_glow_rules').read_return_event(e,live,os.time()) end
+            require('npc_whitegate_glow_rules').read_offer(e,live,os.time())
+        end
+    end
     if (e.id==0x032 or e.id==0x034) and travel_observer.runic(config,state,e,fame.context(AshitaCore,settings)) then journal_dirty=true end
     local observation=fish_counter.parse(e)
     if observation and progress_goals.observe_fish(config,observation,os.time()) then save() end
@@ -909,7 +916,7 @@ ashita.events.register('text_in','phoenixquest_wildcat_badge',function(e)
     if not context or context.player~=settings.name then return end
     if wildcat_badge.incoming(config,state,e,context,os.time()) then journal_dirty=true end
 end)
-ashita.events.register('unload','phoenixquest_save',function()require('toau_prior_scene_detection').reset();stash_sam_detection.reset();quest_inventory_checkpoints.reset();require('job_life_host').reset(config);mog_rank.reset_live();require('craft_item_icons').reset();npc_quest_markers:stop('Unloaded');npc_marker_projection:stop('Unloaded');require('progression_handoff_host').reset(config);require('immortal_handover_detection').reset();travel_xp.reset_receiver();currency_ledger_host.reset();guild_reward_goals.reset();zone_history.reset('unload');require('trail_markings').reset();require('invite_sound').stop();demo.stop();life.pause(false);rank_boost.pause(config,os.time());save()end)
+ashita.events.register('unload','phoenixquest_save',function()require('toau_prior_scene_detection').reset();stash_sam_detection.reset();quest_inventory_checkpoints.reset();require('npc_model_glow').clear(AshitaCore);require('job_life_host').reset(config);mog_rank.reset_live();require('craft_item_icons').reset();npc_quest_markers:stop('Unloaded');npc_marker_projection:stop('Unloaded');require('progression_handoff_host').reset(config);require('immortal_handover_detection').reset();travel_xp.reset_receiver();currency_ledger_host.reset();guild_reward_goals.reset();zone_history.reset('unload');require('trail_markings').reset();require('invite_sound').stop();demo.stop();life.pause(false);rank_boost.pause(config,os.time());save()end)
 local help={
     '/pq status | savestatus | regions | logs | ports | hud | show | hide',
     '/pq frametrace start | stop | report (temporary CPU timing diagnostics)',
@@ -937,6 +944,7 @@ local help={
     '/pq share <Name> recipe <recipe-id> | mission <campaign:id>',
     '/pq route [destination] (plan travel from your current zone)',
     '/pq markertest start|stop|status (explicit NPC projection diagnostic; not quest markers)',
+    '/pq glowtest (local NPC priority and color preview; no live rendering)',
     '/pq markers show|hide|status; /pq markers pulse on|off (target-only !; default on)',
     '/pq markers style classic|glow|sparkle | size 14-32 | brightness 40-100 | speed 0.5-2 | reset',
     '/pq mogjournal [show|hide|lock|unlock|next|prev|size 1-12] (objective overlay; alias: tracker)',
@@ -969,6 +977,8 @@ ashita.events.register('command','phoenixquest_commands',function(e)
         local lines,changed=require('bcnm_ledger').command(config,args,require('bcnm_ledger').context(AshitaCore,settings),os.time())
         for _,line in ipairs(lines)do msg(line)end
         if changed then save()end
+    elseif op=='glowtest' then
+        ui.open_glow_test(config)
     elseif op=='markertest' then
         local action=args[2]
         if action=='start' then local _,message=npc_marker_projection:start(AshitaCore,settings);msg(message)
@@ -1342,6 +1352,7 @@ ashita.events.register('d3d_present','phoenixquest_hud',require('frame_trace').w
         navigation_save.poll(config,journal_cache.owner(settings),navigation_clock(),save)
     end
     -- Resolve after detection and UI checks, never from a stale selected step.
-    require('frame_trace').call('marker_tick',npc_quest_markers.tick,npc_quest_markers,AshitaCore,settings,config,state,npc_marker_projection.active)
+    require('npc_model_glow').tick(AshitaCore,settings,config,state,counts,os.time(),demo.live~=nil)
+    require('frame_trace').call('marker_tick',npc_quest_markers.tick,npc_quest_markers,AshitaCore,settings,config,state,npc_marker_projection.active or require('npc_model_glow').active==true)
 end))
 msg('v'..addon.version..' loaded. Zone once for quest / mission logs; /pq help. Completion requires in-game validation.')
