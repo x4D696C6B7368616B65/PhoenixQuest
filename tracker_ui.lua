@@ -11,6 +11,7 @@ local Vendors=require('vendors')
 local CQ=require('conquest')
 local ItemCategories=require('item_categories')
 local Completion=require('tracker_completion')
+local Model=require('tracker_frame_model')
 local CraftVisual=require('craft_visual_ui')
 local BellyRepeat=require('belly_repeat_guidance')
 local M={config=nil,apply_position=true,last_move=0,position_dirty=false,drag=nil}
@@ -81,7 +82,8 @@ local function drag(ctx,p,shift)
         imgui.SetWindowPos({p.x[1],p.y[1]})
     end
 end
-function M.reset() require('journal_order_ui').reset();M.config=nil;M.pager={};M.turn=nil;M.scroll_pending=nil;M.apply_position=true;M.position_dirty=false;M.apply_size=true;M.size_mode=nil;M.size_dirty=false;M.drag=nil;require('tracker_steps').reset();require('immortal_route_choice_ui').reset_journal();Completion.reset() end
+function M.invalidate_model() Model.invalidate() end
+function M.reset() require('journal_order_ui').reset();M.config=nil;M.pager={};M.turn=nil;M.scroll_pending=nil;M.apply_position=true;M.position_dirty=false;M.apply_size=true;M.size_mode=nil;M.size_dirty=false;M.drag=nil;require('tracker_steps').reset();require('immortal_route_choice_ui').reset_journal();Model.invalidate();Completion.reset() end
 local function open(ctx,row)
     if row.kind=='town_prep' then return end
     if not row.completed_hold and not M.drag and not shift_down() and not T.ensure(ctx.config).clickthrough[1] then
@@ -176,13 +178,12 @@ function M.draw(ctx)
     local p=T.ensure(ctx.config)
     if M.config~=ctx.config then M.reset();M.config=ctx.config end
     if not p.enabled[1] then
-        Completion.reset();finish_hidden(ctx);return
+        Model.invalidate();Completion.reset();finish_hidden(ctx);return
     end
     local now=os.time();local clock=type(imgui.GetTime)=='function' and imgui.GetTime() or now
-    local rows=T.rows(ctx.config,ctx.state,ctx.counts,now,ctx)
-    local Garden=require('garden_journal')
+    local rows,garden=Model.get(ctx,now,clock)
     local garden_view
-    rows,garden_view=Completion.update(ctx,rows,Garden.journal_state(ctx.config,ctx.garden_context,now),now,clock,true)
+    rows,garden_view=Completion.update(ctx,rows,garden,now,clock,true)
     local coach=require('waoud_answer_coach').view(ctx.config,ctx.state,AshitaCore,now)
     local garden_summary=garden_view and garden_view.summary
     local gs=ctx.config.mog_rank and ctx.config.mog_rank.garden

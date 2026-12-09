@@ -1,7 +1,7 @@
 require('common')
 addon.name='phoenixquest'
 addon.author='Phoenix Quest'
-addon.version='0.44.259'
+addon.version='0.44.262'
 addon.desc='Read-only quest and mission detection, goals and inventory HUD'
 local detector=require('detector')
 local navigation_save=require('navigation_save')
@@ -191,6 +191,7 @@ local function navigation_clock()
     return os.time()
 end
 local function save()
+    tracker_ui.invalidate_model()
     require('progression_handoff_host').control_saved(config) -- Negative accounting only; never saves recursively.
     local trace_revision=require('quest_pipeline_trace').save_request(config)
     local nav_record,nav_revision=navigation_save.capture(config,journal_cache.owner(settings))
@@ -288,6 +289,7 @@ end
 -- cached module instances loaded above, in one private read-only reference table.
 -- Mutable host state remains in its original shared locals.
 local scan_modules={
+    craft_history=require('craft_history'),
     alt_inventory=alt_inventory,
     bst_unlock_detection=bst_unlock_detection,
     chatter=chatter,
@@ -595,13 +597,15 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
     end
     if e.id==0x055 or e.id==0x00A or e.id==0x00B then guild_reward_goals.incoming(config,e,AshitaCore,settings,os.time())end
     if zone_history.incoming(config,e,zone_history.context(AshitaCore,settings),os.time())then journal_dirty=true end
-    if require('craft_history').incoming(config,e,fame.context(AshitaCore,settings),os.time())then save()end
+    local craft=require('craft_history')
+    if (e.id==0x030 or e.id==0x06F or e.id==0x00A or e.id==0x00B or craft.has_pending(config))
+        and craft.incoming(config,e,fame.context(AshitaCore,settings),os.time()) then save() end
     local progression_context
     if e.id==0x056 or e.id==0x00A or e.id==0x00B then
         progression_context=require('progression_handoff_host').prepare(config,state,AshitaCore,settings,require('demo_showcase').live~=nil)
     end
     if e.id==0x056 and not progression_context then require('progression_handoff_host').reset(config)end
-    if e.id==0x00A or e.id==0x00B then require('npc_model_glow').clear(AshitaCore);require('npc_op_glow_rules').clear_return_offer();require('npc_whitegate_glow_rules').clear();npc_quest_markers:fence(state);require('progression_handoff_host').zone(config,state,e)end
+    if e.id==0x00A or e.id==0x00B then require('npc_model_glow').clear(AshitaCore);require('npc_op_glow_rules').clear_return_offer();require('npc_whitegate_glow_rules').clear();require('npc_city_warp_glow_rules').clear();npc_quest_markers:fence(state);require('progression_handoff_host').zone(config,state,e)end
     local journal_admitted=true
     local journal_updated,reward_updated=false,false
     if e.id==0x056 then
@@ -727,7 +731,9 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
             elseif receipt.kind=='check'then local line=guild_points.summary(config,receipt.guild,counts,os.time());if line then msg(line)end end
         end
     end
-    if journal_admitted then
+    -- Ordinary entity and movement updates cannot change the quest log. The
+    -- periodic scan still refreshes manual or timed changes without a packet.
+    if journal_admitted and (journal_updated or e.id==0x00A or e.id==0x00B) then
         if quest_assist.refresh(config,state) then journal_dirty=true end
         if require('mission_assist').refresh(config,state) then journal_dirty=true end
     end
@@ -811,7 +817,10 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
     if e.id==0x034 or e.id==0x032 then
         local live=travel.live
         if live.owner and live.owner==state.owner and state.bound_config==config and journal_cache.owner(settings)==live.owner then
-            if e.id==0x034 then require('npc_op_glow_rules').read_return_event(e,live,os.time()) end
+            if e.id==0x034 then
+                require('npc_op_glow_rules').read_return_event(e,live,os.time())
+                require('npc_city_warp_glow_rules').read_event(e,live,os.time())
+            end
             require('npc_whitegate_glow_rules').read_offer(e,live,os.time())
         end
     end
@@ -1287,7 +1296,9 @@ ashita.events.register('d3d_present','phoenixquest_hud',require('frame_trace').w
             if save()then journal_dirty=false end
         end
     end
-    local ctx={config=config,garden_owner=live_garden_owner(),garden_context=recommendation_ready and fame.context(AshitaCore,settings) or nil,state=state,catalog=catalog,counts=counts,item_matches=item_matches,save=save,recommendation_ready=recommendation_ready,
+    local live_context=fame.context(AshitaCore,settings)
+    local garden_owner=require('garden_chat_observer').bind(live_context and live_context.owner==state.owner and settings.name or nil)
+    local ctx={config=config,garden_owner=garden_owner,garden_context=recommendation_ready and live_context or nil,state=state,catalog=catalog,counts=counts,item_matches=item_matches,save=save,recommendation_ready=recommendation_ready,
         quest_name=quest_name,goal_name=goal_name,item_name=item_name,summary=summary}
     -- Garden chat observations use settings.name; planner writes require the
     -- canonical live character ID:name, revalidated when a control is clicked.
@@ -1352,7 +1363,8 @@ ashita.events.register('d3d_present','phoenixquest_hud',require('frame_trace').w
         navigation_save.poll(config,journal_cache.owner(settings),navigation_clock(),save)
     end
     -- Resolve after detection and UI checks, never from a stale selected step.
-    require('npc_model_glow').tick(AshitaCore,settings,config,state,counts,os.time(),demo.live~=nil)
+    local glow=require('npc_model_glow')
+    require('frame_trace').call('model_glow_tick',glow.tick,AshitaCore,settings,config,state,counts,os.time(),demo.live~=nil)
     require('frame_trace').call('marker_tick',npc_quest_markers.tick,npc_quest_markers,AshitaCore,settings,config,state,npc_marker_projection.active or require('npc_model_glow').active==true)
 end))
 msg('v'..addon.version..' loaded. Zone once for quest / mission logs; /pq help. Completion requires in-game validation.')

@@ -1,6 +1,7 @@
 -- Local-only compatibility bridge for the approved stock-HeadsUp outline path.
 -- No automatic native plugin load, targeting, packets, trades or warps.
 local Q=require('npc_live_quest_glow')
+local CityQuest=require('npc_city_quest_glow')
 local Travel=require('npc_travel_glow')
 local T=require('travel')
 local CQ=require('conquest')
@@ -8,6 +9,7 @@ local Missions=require('missions')
 local Quest=require('quest_steps')
 local Op=require('npc_op_glow_rules')
 local Whitegate=require('npc_whitegate_glow_rules')
+local CityWarp=require('npc_city_warp_glow_rules')
 local M={}
 local event='phoenixquest_npc_outline_v4'
 local cap='[PhoenixQuestGlow:5]'
@@ -43,8 +45,9 @@ local function registered(c,region,unlock)
  local reading=p.observed_outposts[tostring(T.live.nation)]
  return reading and reading.values and reading.values[unlock]==true or false
 end
-function M.resolve(c,s,ctx,counts,now)
+function M.resolve(c,s,ctx,counts,now,player)
  local rows=Q.resolve(c,s,ctx,counts,now);local used={}
+ for _,r in ipairs(CityQuest.resolve(c,s,ctx,counts,now))do rows[#rows+1]=r end
  for _,r in ipairs(rows)do used[r.id]=true end
  local function add(id,code)if id and not used[id] then rows[#rows+1]={id=id,code=code};used[id]=true end end
  add(Travel.district_npc(ctx.zone),1)
@@ -69,6 +72,16 @@ function M.resolve(c,s,ctx,counts,now)
  end
  inputs.return_receipt=Op.last_return_offer
  for _,match in ipairs(Op.for_zone(ctx.zone,inputs))do add(match.server_id,2)end
+ if CityWarp.by_zone[ctx.zone] then
+  local f={owner=ctx.owner,zone=ctx.zone,visible=true,nation=live.nation,now=now,
+    main_job=ctx.main_job,main_level=ctx.main_level,main_inventory=type(counts)=='table' and counts._main,
+    ef_badge=player~=nil and CityWarp.has_ef_badge(player)}
+  f.active_quest=function(key)
+   local q=Quest.status(c,s,key)
+   return q.active==true and q.live_complete==false and not q.saved_complete
+  end
+  for _,hit in ipairs(CityWarp.for_zone(ctx.zone,f))do add(hit.server_id,2) end
+ end
  return rows
 end
 function M.tick(core,settings,c,s,counts,now,preview)
@@ -81,7 +94,12 @@ function M.tick(core,settings,c,s,counts,now,preview)
  local ctx=require('fame').context(core,settings)
  local owner=ctx and tonumber(ctx.owner:match('^(%d+):'))
  if not owner or not s or s.owner~=ctx.owner or s.bound_config~=c or not c.mog_rank or c.mog_rank.owner~=ctx.owner then M.clear(core);M.last=now;return end
- local ok,rows=pcall(M.resolve,c,s,ctx,counts,now)
+ local player
+ if CityWarp.by_zone[ctx.zone] then
+  local found,v=pcall(function()return core:GetMemoryManager():GetPlayer()end)
+  if found then player=v end
+ end
+ local ok,rows=pcall(M.resolve,c,s,ctx,counts,now,player)
  if not ok or #rows==0 then M.clear(core);M.last=now;return end
  if pcall(emit,m,owner,ctx.zone,rows) then M.active=true end
 end

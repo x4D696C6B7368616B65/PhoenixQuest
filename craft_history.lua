@@ -17,6 +17,9 @@ function M.ensure(c)
  return p.craft_history
 end
 function M.reset()M.live=setmetatable({},{__mode='k'})end
+function M.has_pending(c)
+ local s=M.live[c];return s~=nil and s.pending~=nil
+end
 local function ready(c,ctx)
  local p=R.ensure(c);if not p.owner or not ctx or ctx.owner~=p.owner or type(ctx.zone)~='number' or ctx.zone<1 then M.live[c]=nil;return end
  local s=M.live[c]

@@ -6,7 +6,8 @@ local Available=require('phoenix_availability')
 local M={}
 local rules={
  [243]={{id=17772577,key='104:24',name='Radeivepart',fame={'jeuno',4},item=16522}},
- [244]={{id=17776662,key='104:22',name='Rouliette',accept='104:6',item=531}},
+ [244]={{id=17776662,key='104:22',name='Rouliette',accept='104:6',item=531},
+        {id=17776667,key='104:6',name='Ilumida',fame={'jeuno',4},avoid='104:66'}},
  [245]={{id=17780769,key='104:3',name='Derrick',fame={'jeuno',5},finish='104:2'},
         {id=17780747,key='104:26',name='Garnev',fame={'norg',2},accept='104:2',item=554}},
  [246]={{id=17784840,key='104:25',name='Imasuke',fame={'jeuno',2},avoid_brd=true,item=16631}},
@@ -25,6 +26,7 @@ local function requirements(c,s,ctx,r,now,starts)
   local active,done=flags(s,'104:65')
   if active~=false or done==nil or not ctx.main_job or ctx.main_job==10 then return false end
  end
+ if r.avoid then local active=flags(s,r.avoid);if active~=false then return false end end
  if not starts then return true end
  if r.fame then
   local a=Fame.get(c,r.fame[1])
