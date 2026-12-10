@@ -239,6 +239,11 @@ function M.step_value(kind,key)
     local budget=M.step_budget(kind,key)
     return math.max(1,math.min(10,math.floor(M.reward(kind,key)*.3/math.max(1,budget))))
 end
+local function already_paid(p,kind,key,id)
+    if type(kind)~='string' or type(key)~='string' or type(id)~='string' then return false end
+    local prefix=kind..':'..key
+    return p.claims[prefix] or p.steps[prefix..':'..id]
+end
 function M.step(c,key,kind,id,now,helper,historical)
     -- Manual repeat inspection is not another first-clear XP checkpoint. Keep
     -- the canonical budget and every ledger untouched, including on imports.
@@ -249,6 +254,9 @@ function M.step(c,key,kind,id,now,helper,historical)
     if not detection and (type(c.step_detection)=='table' or kind=='quest' and (key=='88:37' or key=='104:92' or key=='120:129' or key=='104:17' or key=='128:5'))then detection=require('step_detection')end
     if not helper and kind=='quest' and detection and detection.historical(c,key,id)then return false end
     local p=M.ensure(c);if type(p.owner)~='string' or p.owner==''then return false end
+    -- Quest history can capture evidence even for already-paid rows. Keep it
+    -- before this fast path; paid rows no longer need another guide walk.
+    if not helper and already_paid(p,kind,key,id)then return false end
     local g=guide(kind,key);local found=false
     for _,s in ipairs(g and g.steps or {})do if s.id==id then found=true;break end end
     if not found then return false end
@@ -316,16 +324,21 @@ function M.refresh(c,state,now,counts)
     local function track(v)if v then changed=true end end
     for port in pairs(Detector.logs)do
         local baseline='q:'..port
-        for _,id in ipairs(Detector.ids(state,'completed',port))do track(M.complete(c,port..':'..id,'quest',now,not M.baselines[baseline]))end
+        for _,id in ipairs(Detector.ids(state,'completed',port))do
+            local key=port..':'..id
+            if Catalog[key] and not p.claims['quest:'..key] then track(M.complete(c,key,'quest',now,not M.baselines[baseline]))end
+        end
         if state.completed[port]then M.baselines[baseline]=true end
     end
     for key,r in pairs(c.quest_steps and c.quest_steps.progress or {})do
-        if type(r)=='table' and r.manual_complete==true then track(M.complete(c,key,'quest',now,true))end
+        if type(r)=='table' and r.manual_complete==true and (type(key)~='string' or not p.claims['quest:'..key])then
+            track(M.complete(c,key,'quest',now,true))
+        end
     end
     local known={}
     for _,r in ipairs(Missions.data.rows)do
         local status=Missions.status(state,r.key);local baseline='m:'..r.group
-        if status.completed then track(M.complete(c,r.key,'mission',now,not M.baselines[baseline]))end
+        if status.completed and not p.claims['mission:'..r.key]then track(M.complete(c,r.key,'mission',now,not M.baselines[baseline]))end
         if status.completed~=nil then known[baseline]=true end
     end
     for k in pairs(known)do M.baselines[k]=true end
@@ -334,7 +347,9 @@ function M.refresh(c,state,now,counts)
         for id,done in pairs(type(r)=='table' and r.done or {})do if done then track(M.step(c,key,'quest',id,now,false,true))end end
     end
     for key,r in pairs(c.mission_steps or {})do
-        for id,done in pairs(type(r)=='table' and r.done or {})do if done then track(M.step(c,key,'mission',id,now,false,true))end end
+        for id,done in pairs(type(r)=='table' and r.done or {})do
+            if done and not already_paid(p,'mission',key,id)then track(M.step(c,key,'mission',id,now,false,true))end
+        end
     end
     local Seasonal=require('seasonal')
     for key,r in pairs(c.seasonal and c.seasonal.activities or {})do

@@ -1,6 +1,7 @@
 -- Window-scoped presentation. Never write Ashita's shared style or game state.
 -- Numeric fallbacks match Ashita v4's addons/libs/imgui.lua (checked 2026-10-18).
 local M={}
+local Classic=require('classic_window')
 M.names={'Midnight','Ember','Forest','Use Ashita theme'}
 M.menu=table.concat(M.names,'\0')..'\0\0'
 local function rgba(r,g,b,a) return {r,g,b,a or 1} end
@@ -38,7 +39,7 @@ function M.select(c)
 end
 M.select({})
 local function enum(name,fallback) return type(_G[name])=='number' and _G[name] or fallback end
-function M.push(imgui,c,journal)
+function M.push(imgui,c,journal,skin)
     local p,inherit=M.select(c)
     local scope={colors=0,vars=0}
     local function color(name,id,value)
@@ -49,7 +50,7 @@ function M.push(imgui,c,journal)
     end
     local compact=c.ui.compact and c.ui.compact[1]
     var('ItemSpacing',14,compact and {6,4} or {8,7})
-    var('WindowRounding',3,14)
+    var('WindowRounding',3,skin and 5 or 14)
     var('PopupRounding',9,8)
     local Rank=require('mog_rank');local rank=Rank.ensure(c)
     local highlighted=rank.effects[1] and rank.border[1]
@@ -63,7 +64,7 @@ function M.push(imgui,c,journal)
         color('Border',5,{edge[1],edge[2],edge[3],.85})
         color('BorderShadow',6,{edge[1],edge[2],edge[3],rank.glow[1] and .16 or 0})
     end
-    if inherit then rank_edge();return scope end
+    if inherit and not skin then rank_edge();return scope end
     var('WindowPadding',2,{12,10})
     var('FramePadding',11,compact and {7,4} or {9,6});var('FrameRounding',12,6)
     var('ChildRounding',7,8);var('ScrollbarSize',18,11);var('GrabRounding',22,4)
@@ -79,7 +80,7 @@ function M.push(imgui,c,journal)
         {'HeaderActive',26,p.active},{'Separator',27,p.border},{'SeparatorHovered',28,p.accent},
         {'SeparatorActive',29,p.accent},{'PlotHistogram',45,p.accent},
     }) do color(row[1],row[2],row[3]) end
-    rank_edge()
+    if skin then Classic.style(color,var,skin) else rank_edge() end
     return scope
 end
 function M.pop(imgui,scope)

@@ -5,7 +5,10 @@ local Theme=require('theme')
 local Help=require('ui_help')
 local M={config=nil,search={''},page=1,focus=nil,panel=1,hide_learned={false}}
 local function owner(c)return type(c.mog_rank)=='table' and c.mog_rank.owner or nil end
-function M.focus_goals(c)M.panel=1;M.panel_config=c;M.panel_owner=owner(c)end
+function M.focus_goals(c,fresh_visit)
+    M.panel=1;M.panel_config=c;M.panel_owner=owner(c)
+    if fresh_visit then M.search={''};M.page=1;M.focus=nil end
+end
 local function text(imgui,color,s)imgui.PushStyleColor(0,color);imgui.TextWrapped(tostring(s));imgui.PopStyleColor()end
 local function save(ctx,on)if on then ctx.save() end end
 -- Generic entry starts a new visit. Job-specific links use open/their explicit
@@ -19,12 +22,16 @@ function M.open(c,id,job)
     local p=P.ensure(c);M.config=c;M.owner=owner(c);M.search={''};M.focus=id;M.page=1;p.kind[1]=0;p.view[1]=2;p.range[1]=1;M.focus_goals(c)
     for i,j in ipairs(P.data.jobs) do if j==job then p.job[1]=i;break end end
 end
+function M.open_tree(c,job)
+    return require('job_tree_ui').open(c,job)
+end
 function M.draw(imgui,ctx)
     local c=Theme.colors;local p=P.ensure(ctx.config)
     if M.config~=ctx.config or M.owner~=owner(ctx.config) then M.config=ctx.config;M.owner=owner(ctx.config);M.search={''};M.page=1;M.focus=nil;M.hide_learned={false} end
     if M.panel_config~=ctx.config or M.panel_owner~=owner(ctx.config)then M.focus_goals(ctx.config)end
-    local chosen=require('item_catalog_ui').controls(imgui,ctx,{'Goals','Job levels','Combat skills'},M.panel,'progress_panel')
-    if chosen then M.panel=chosen end
+    local chosen=require('item_catalog_ui').controls(imgui,ctx,{'Goals','Job Tree','Job levels','Combat skills'},({1,3,4,2})[M.panel],'progress_panel')
+    if chosen==2 then M.open_tree(ctx.config)
+    elseif chosen then M.panel=({1,1,2,3})[chosen] end
     if M.panel~=1 then
         require('mastery_ui').combat(imgui,ctx,M.panel==3)
         return false -- The host's legacy goal list belongs only to Goals.

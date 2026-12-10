@@ -10,7 +10,9 @@ local Quest=require('quest_steps')
 local Op=require('npc_op_glow_rules')
 local Whitegate=require('npc_whitegate_glow_rules')
 local CityWarp=require('npc_city_warp_glow_rules')
+local Birds=require('npc_chocobo_glow')
 local M={}
+local max_slots=8
 local event='phoenixquest_npc_outline_v4'
 local cap='[PhoenixQuestGlow:5]'
 local function manager(core)
@@ -28,7 +30,7 @@ local function emit(m,owner,zone,rows)
   for i=0,3 do a[at+i]=math.floor(value/(256^i))%256 end
  end
  put(0,owner);put(4,zone)
- for i=1,math.min(#rows,8)do put(i*8,rows[i].id);put(i*8+4,rows[i].code)end
+ for i=1,math.min(#rows,max_slots)do put(i*8,rows[i].id);put(i*8+4,rows[i].code)end
  m:RaiseEvent(event,tonumber(ffi.cast('uintptr_t',a)),72)
 end
 function M.option(c)
@@ -45,16 +47,20 @@ local function registered(c,region,unlock)
  local reading=p.observed_outposts[tostring(T.live.nation)]
  return reading and reading.values and reading.values[unlock]==true or false
 end
-function M.resolve(c,s,ctx,counts,now,player)
+function M.resolve(c,s,ctx,counts,now,player,entity)
  local rows=Q.resolve(c,s,ctx,counts,now);local used={}
  for _,r in ipairs(CityQuest.resolve(c,s,ctx,counts,now))do rows[#rows+1]=r end
  for _,r in ipairs(rows)do used[r.id]=true end
  local function add(id,code)if id and not used[id] then rows[#rows+1]={id=id,code=code};used[id]=true end end
  add(Travel.district_npc(ctx.zone),1)
- local live=T.live
- if live.owner~=ctx.owner or live.zone~=ctx.zone then return rows end
  local r=Whitegate.by_zone[ctx.zone]
- if r then
+ -- A free-warp locator, like the district Tarus. Phoenix's published live
+ -- source currently holds the Candescence. The renderer still requires this
+ -- exact NPC to be present, visible and within the ordinary outline range.
+ if r and r.kind=='shihu' then add(r.server_id,1) end
+ local live=T.live
+ if live.owner~=ctx.owner or live.zone~=ctx.zone then return Birds.append(ctx,entity,rows,add,max_slots) end
+ if r and r.kind~='shihu' then
   local _,mission=Missions.current(s,'toau')
   local inv=type(counts)=='table' and counts._main
   local f={owner=ctx.owner,zone=ctx.zone,visible=true,now=now,gil=live.gil,
@@ -82,7 +88,7 @@ function M.resolve(c,s,ctx,counts,now,player)
   end
   for _,hit in ipairs(CityWarp.for_zone(ctx.zone,f))do add(hit.server_id,2) end
  end
- return rows
+ return Birds.append(ctx,entity,rows,add,max_slots)
 end
 function M.tick(core,settings,c,s,counts,now,preview)
  if preview or not M.option(c)[1] then M.clear(core);return end
@@ -99,14 +105,19 @@ function M.tick(core,settings,c,s,counts,now,preview)
   local found,v=pcall(function()return core:GetMemoryManager():GetPlayer()end)
   if found then player=v end
  end
- local ok,rows=pcall(M.resolve,c,s,ctx,counts,now,player)
+ local entity
+ if Birds.has_zone(ctx.zone) then
+  local found,v=pcall(function()return core:GetMemoryManager():GetEntity()end)
+  if found then entity=v end
+ end
+ local ok,rows=pcall(M.resolve,c,s,ctx,counts,now,player,entity)
  if not ok or #rows==0 then M.clear(core);M.last=now;return end
  if pcall(emit,m,owner,ctx.zone,rows) then M.active=true end
 end
 function M.status(core,c)
  if not manager(core) then return 'Load the matching PhoenixQuestGlow renderer alongside stock HeadsUp. No outline is sent.' end
  if not M.option(c)[1]then return 'Off.' end
- return 'Gold: eligible start. Blue: ready next pinned step. Mint: free district warp. Aqua: verified travel service.'
+ return 'Gold: eligible start. Blue: ready next pinned step. Mint: free warp or stable bird. Aqua: verified travel service.'
 end
 function M.draw(i,ctx,core)
  if i.Checkbox('Live model glow: verified quest and travel NPCs',M.option(ctx.config))then

@@ -38,6 +38,7 @@ local Shopping=require('shopping')
 local Profit=require('profit')
 local Vendors=require('vendors')
 local Theme=require('theme')
+local Classic=require('classic_window')
 local Navigation=require('navigation')
 local Missions=require('missions')
 local MissionsUI=require('missions_ui')
@@ -98,6 +99,7 @@ function M.ensure(c)
     for k,v in pairs(defaults) do if c.ui[k]==nil then c.ui[k]=v end end
     require('recommendation_notifications').ensure(c)
     Theme.ensure(c)
+    Classic.ensure(c.ui)
     Navigation.ensure(c)
     Missions.ensure(c)
     StepDetection.ensure(c)
@@ -851,11 +853,16 @@ local function options(ctx)
     Help.tip(imgui,'Choose the appearance for this character. Other addon windows keep their own theme. Your last tab, quest view, filters and selection are remembered; search text clears on reload.')
     if imgui.Checkbox('Compact layout',u.compact) then ctx.save() end
     Help.tip(imgui,'Use tighter spacing and fold less-used controls into sections. Quest objectives and route cautions stay visible.')
-    Help.fit(imgui,'Background opacity')
-    if imgui.SliderFloat('Background opacity',u.opacity,0.25,1,'%.2f') then ctx.save() end
-    Help.tip(imgui,'Change the detail window background. For MogJournal, use the separate background controls under On-screen objective tracker.')
-    if imgui.Button('Reset appearance') then u.theme[1]=0;u.compact[1]=true;u.opacity[1]=.96;ctx.save() end
-    Help.tip(imgui,'Restore the default theme, compact layout and detail-window opacity. Keeps quest progress and tracker preferences.')
+    Help.fit(imgui,'Menu background')
+    if imgui.Combo('Menu background',Classic.ensure(u),Classic.menu) then ctx.save() end
+    Help.tip(imgui,'Choose a solid classic XI-style background for the PhoenixQuest menu. Current restores your theme and opacity. MogJournal is separate.')
+    if not Classic.get(u) then
+        Help.fit(imgui,'Background opacity')
+        if imgui.SliderFloat('Background opacity',u.opacity,0.25,1,'%.2f') then ctx.save() end
+        Help.tip(imgui,'Change the PhoenixQuest menu background opacity.')
+    end
+    if imgui.Button('Reset appearance') then u.theme[1]=0;u.compact[1]=true;u.opacity[1]=.96;u.window_skin[1]=0;ctx.save() end
+    Help.tip(imgui,'Restore the default theme, background, opacity and compact layout. Keeps quest progress and tracker preferences.')
     require('npc_marker_style').draw(imgui,ctx)
     if imgui.CollapsingHeader('Window size and position') then
     if imgui.Button('Fit compact window') then u.width={440};u.height={520};u.compact[1]=true;M.apply_size=true;ctx.save() end
@@ -1219,7 +1226,8 @@ function M.draw(ctx)
     if not ctx.config.visible[1] then M.item_return=nil;ItemUI.clear_history();StepsUI.reset();return end
     local u=ctx.config.ui
     if M.apply_size then imgui.SetNextWindowSize({u.width[1],u.height[1]});M.apply_size=false end
-    imgui.SetNextWindowBgAlpha(u.opacity[1])
+    local skin=Classic.get(u)
+    imgui.SetNextWindowBgAlpha(skin and 1 or u.opacity[1])
     local flags=u.locked[1] and 6 or 0 -- ImGuiWindowFlags_NoResize | NoMove
     if M.tab=='Tasks' then require('task_menu_ui').sync(M,ctx.config) end
     local greenhouse=M.tab=='Tasks' and M.task_view=='Gardening' and not M.task_menu
@@ -1229,8 +1237,9 @@ function M.draw(ctx)
         imgui.SetNextWindowSizeConstraints((M.tab=='Tasks' and require('task_menu_ui').minimum_size(imgui,u.compact[1]) or {0,0}),{100000,100000})
     end
     local visible=ctx.config.visible[1]
-    local scope=Theme.push(imgui,ctx.config)
+    local scope=Theme.push(imgui,ctx.config,nil,skin)
     if imgui.Begin('Phoenix Quest##phoenixquest',ctx.config.visible,flags) then
+        Classic.draw(imgui,skin)
         if M.tab=='Tasks' and M.task_surface_owner~=ctx.config then
             if type(imgui.SetScrollY)=='function' then imgui.SetScrollY(0) end
             M.task_surface_owner=ctx.config -- entry only: never reset while paging or scrolling tasks

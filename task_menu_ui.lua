@@ -42,7 +42,7 @@ local descriptions={
                     ['Battle Momentum']='Defeat tracked monsters.',
                     Travel='Travel unlocks, shortcuts and Wildcat NPCs.',
                     Gear='Leveling gear, AF milestones and pinned goals.',
-                    Progress='Job levels, combat skills, gear, spells, songs, BLU and PUP goals.', ['Daily / weekly']='Checklists, ENM pickups and cooldowns.',
+                    Progress='Job Tree, job levels, combat skills and searchable progression goals.', ['Daily / weekly']='Checklists, ENM pickups and cooldowns.',
                     Shopping='Missing items for your pinned plans.', Chocobos='Care, breeding, direct interactions, Petting Zoo and rentals.',
                     Seasonal='Seasonal event routes and reward checklists.',
                     ['XP rings']='Charges, recharge guards and reminders.',

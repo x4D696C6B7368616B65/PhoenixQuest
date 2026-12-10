@@ -1,7 +1,7 @@
 require('common')
 addon.name='phoenixquest'
 addon.author='Phoenix Quest'
-addon.version='0.44.262'
+addon.version='0.44.278'
 addon.desc='Read-only quest and mission detection, goals and inventory HUD'
 local detector=require('detector')
 local navigation_save=require('navigation_save')
@@ -391,7 +391,7 @@ local function scan()
     if needs_scan then
         toau_inventory_receipt=require('toau_quest_detection').inventory_begin(config,state,AshitaCore,scan_modules.settings,now)
         local holdings_before=scan_modules.fame.context(AshitaCore,scan_modules.settings)
-        local ok,fresh=pcall(scan_modules.inventory.scan,inv)
+        local ok,fresh=pcall(require('frame_trace').call,'inventory_snapshot',scan_modules.inventory.scan,inv)
         if ok and fresh then
             counts=fresh;observed_counts=fresh
             local holdings_after=scan_modules.fame.context(AshitaCore,scan_modules.settings)
@@ -458,7 +458,7 @@ local function scan()
     if require('town_prep').refresh(config,state,AshitaCore,progress_context,os.time())then journal_dirty=true end
     last_scan=os.time()
     local alerts
-    item_matches,alerts=scan_modules.quest_items.evaluate(item_tracker,counts,state,config.ui.show_crafts[1],config)
+    item_matches,alerts=require('frame_trace').call('item_goal_evaluate',scan_modules.quest_items.evaluate,item_tracker,counts,state,config.ui.show_crafts[1],config)
     scan_modules.recommendations.offer({config=config,state=state,counts=counts,item_matches=item_matches,recommendation_ready=recommendation_ready},os.time())
     for _,line in ipairs(scan_modules.item_chat.lines(chat_tracker,alerts,counts,recommendation_ready,config.ui.item_alerts[1],os.time(),scan_modules.quest_items.definitions)) do msg(line) end
     for k in pairs(notified_ready) do
@@ -514,6 +514,14 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
     if require('quest_pipeline_trace').enabled(config) then require('quest_pipeline_trace').ingress(config,normalized or rejected_snapshot,'in',normalized~=nil,journal_cache.owner(settings)) end
     require('frame_trace').tag('packet_in',normalized and normalized.id)
     local ingress_id=normalized and normalized.id
+    if ingress_id==0x044 and normalized.data:byte(5)==16 then
+        local c=config
+        local who=fame.context(AshitaCore,settings,true)
+        if c==config then require('blue_equipped').observe(c,state,who,normalized) end
+    elseif ingress_id==0x00A or ingress_id==0x00B then
+        local equipped=package.loaded.blue_equipped
+        if equipped then equipped.reset() end
+    end
     if not normalized then
         require('job_life_host').invalid(config)
         commerce.rejected('in',rejected_snapshot,packet_reason)
@@ -933,7 +941,9 @@ local help={
     '/pq items [name or ID] | craft (item catalog / crafting)',
     '/pq gp (guild-point NPC readings and daily turn-in quantities)',
     '/pq gear [JOB] (leveling gear and AF roadmap)',
-    '/pq progress [JOB] | spells [JOB] | songs | blue | pup (job progression)',
+    '/pq progress [JOB] | spells [JOB] | songs | pup (job progression)',
+    '/pq blu (open BLU Learning; /pq blue still works)',
+    '/pq tree [job] (open the Job Tree)',
     '/pq travel (nearby unlocks, services and Expeditionary Force)',
     '/pq travelstatus (party-departure fallback diagnostic)',
     '/pq toaustatus (read-only BLU/COR progress diagnostic)',
@@ -971,7 +981,8 @@ ashita.events.register('command','phoenixquest_commands',function(e)
     local args={}; for w in (e.command or ''):gmatch('%S+') do args[#args+1]=w end
     if args[1]~='/pq' and args[1]~='/phoenixquest' then return end
     e.blocked=true; table.remove(args,1)
-    local op=args[1] or 'status'
+    local blu_shortcut=args[1]=='blu'
+    local op=blu_shortcut and 'blue' or args[1] or 'status'
     local regional={list=true,check=true,track=true,untrack=true,need=true,next=true}
     -- Also accept unquoted full two-word region names, e.g. San d'Oria.
     if regional[op] and args[2] and args[3] then
@@ -1144,16 +1155,19 @@ ashita.events.register('command','phoenixquest_commands',function(e)
             config.ui.navigation.tab='Stats'
             if not navigation_save.mark(config,journal_cache.owner(settings),navigation_clock()) then save() end
         end
+    elseif op=='tree' or op=='jobtree' then
+        local job=args[2] and args[2]:upper()
+        if not require('progression_ui').open_tree(config,job) then msg('Usage: /pq tree [job abbreviation] (example: /pq tree BRD)');return end
     elseif op=='progress' or op=='spells' or op=='songs' or op=='blue' or op=='pup' then
         local p=progression.ensure(config)
         p.kind[1]=({progress=0,spells=3,songs=2,blue=4,pup=5})[op]
-        local job=args[2] and args[2]:upper() or ({songs='BRD',blue='BLU',pup='PUP'})[op]
+        local job=blu_shortcut and 'BLU' or args[2] and args[2]:upper() or ({songs='BRD',blue='BLU',pup='PUP'})[op]
         if job then
             local found=false
             for i,j in ipairs(progression.data.jobs) do if job==j then p.job[1]=i;found=true;break end end
             if not found then msg('Unknown current-era job. Example: /pq spells WHM');return end
         else p.job[1]=0 end
-        require('progression_ui').focus_goals(config)
+        require('progression_ui').focus_goals(config,blu_shortcut)
         config.visible[1]=true;ui.tab='Tasks';ui.task_view='Progress';ui.task_menu=false
         config.ui.navigation.tab='Tasks';config.ui.navigation.task_view='Progress';save()
     elseif op=='gear' then
@@ -1351,6 +1365,10 @@ ashita.events.register('d3d_present','phoenixquest_hud',require('frame_trace').w
     else
         if require('frame_trace').call('handoff_refresh',require('progression_handoff_host').refresh,config,state,AshitaCore,settings,counts,false) then journal_dirty=true end
         require('frame_trace').call('ui_draw',ui.draw,ctx);require('frame_trace').call('tracker_draw',tracker_ui.draw,ctx)
+        do
+            local tree=package.loaded.job_tree_ui
+            if tree and tree.visible[1] then require('frame_trace').call('job_tree_draw',tree.draw,require('imgui'),ctx) end
+        end
         local invitation_open=require('invite_notifications_ui').draw(require('imgui'),ctx)
         local discovery_open=require('rank_celebration_ui').popup(require('imgui'),ctx,invitation_open)
         local progress_open=require('quest_progress_notifications_ui').draw(require('imgui'),ctx,invitation_open or discovery_open)

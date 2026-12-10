@@ -2,6 +2,7 @@
 local imgui=require('imgui')
 local T=require('tracker')
 local Theme=require('theme')
+local Classic=require('classic_window')
 local Layout=require('tracker_layout')
 local Pages=require('tracker_pages')
 local Order=require('journal_order')
@@ -195,8 +196,9 @@ function M.draw(ctx)
     M.turn=nil
     if page.changed then M.scroll_pending=true end
     local shift=shift_down()
-    local scope=Theme.push(imgui,ctx.config,true)
-    imgui.PushStyleVar(4,0)
+    local skin=Classic.get(p)
+    local scope=Theme.push(imgui,ctx.config,true,skin)
+    if not skin then imgui.PushStyleVar(4,0) end
     local manual=p.manual_size[1]
     local width=manual and p.manual_width[1] or p.width[1]
     local sz=T.resize
@@ -213,7 +215,7 @@ function M.draw(ctx)
         p.positioned=true
         imgui.SetNextWindowPos({p.x[1],p.y[1]});M.apply_position=false
     end
-    local opacity=p.solid_background[1] and 1 or p.opacity[1]
+    local opacity=(skin or p.solid_background[1]) and 1 or p.opacity[1]
     imgui.SetNextWindowBgAlpha(opacity)
     -- Parent does not scroll; the cards pane handles overflow in either mode.
     local flags=8+16+32+256+4096+8192+65536+131072
@@ -226,6 +228,7 @@ function M.draw(ctx)
     if p.clickthrough[1] and not shift then flags=flags+512 end
     local visible=p.enabled[1]
     if imgui.Begin('MogJournal##phoenixquest_tracker',p.enabled,flags) then
+        Classic.draw(imgui,skin)
         drag(ctx,p,shift)
         if native then
             local w,h=point(imgui.GetWindowSize)
@@ -432,7 +435,7 @@ function M.draw(ctx)
         end
         Frame.draw(imgui,ctx.config,rank,frame)
     end
-    imgui.End();imgui.PopStyleVar();Theme.pop(imgui,scope)
+    imgui.End();if not skin then imgui.PopStyleVar() end;Theme.pop(imgui,scope)
     local changed=visible~=p.enabled[1]
     if M.position_dirty and not M.drag and (p.locked[1] or os.time()>M.last_move) then M.position_dirty=false;changed=true end
     if M.size_dirty and (not p.enabled[1] or type(imgui.IsMouseDown)~='function' or not imgui.IsMouseDown(0)) then
@@ -449,12 +452,17 @@ function M.settings(ctx)
     Help.tip(imgui,'An on-screen journal for pinned quests, missions, recipes and tracked goals, ENMs and tasks. Flip between pages without changing pins. Crafting can still collapse. Hold Shift and left-drag the journal to move it.')
     if not expanded then return end
     local p=T.ensure(ctx.config)
-    if imgui.Checkbox('Solid MogJournal background',p.solid_background) then ctx.save() end
-    Help.tip(imgui,'Make MogJournal fully opaque using the current theme color. Turning this off restores your previous opacity. The main PhoenixQuest window is unaffected.')
-    if not p.solid_background[1] then
-        Help.fit(imgui,'MogJournal opacity')
-        if imgui.SliderFloat('MogJournal opacity',p.opacity,0,1,'%.2f') then ctx.save() end
-        Help.tip(imgui,'0 hides the panel background. Higher values make it more opaque. Rank border and glow are controlled separately.')
+    Help.fit(imgui,'MogJournal background')
+    if imgui.Combo('MogJournal background',Classic.ensure(p),Classic.menu) then ctx.save() end
+    Help.tip(imgui,'Choose a solid classic XI-style background just for MogJournal. Current restores your existing solid or see-through settings.')
+    if not Classic.get(p) then
+        if imgui.Checkbox('Solid MogJournal background',p.solid_background) then ctx.save() end
+        Help.tip(imgui,'Make MogJournal fully opaque using the current theme color. Turning this off restores your previous opacity.')
+        if not p.solid_background[1] then
+            Help.fit(imgui,'MogJournal opacity')
+            if imgui.SliderFloat('MogJournal opacity',p.opacity,0,1,'%.2f') then ctx.save() end
+            Help.tip(imgui,'0 hides the panel background. Higher values make it more opaque. Rank border and glow are controlled separately.')
+        end
     end
     for _,row in ipairs({
         {'Show objective tracker','enabled','Show the on-screen journal. Turning this off keeps your pins, progress and position. /pq tracker also toggles it.'},

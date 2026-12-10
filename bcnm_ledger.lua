@@ -48,6 +48,7 @@ for _,first in ipairs({17346672,17346676,17346680})do
 end
 local common={entry=7610,wear=7548,cleanup=7582,timeout=7237}
 local venues={[139]=common,[144]=common,[146]=common,[206]={entry=7609,wear=7548,cleanup=7582,timeout=7237},[140]={entry=7765,wear=475,cleanup=509,timeout=164}}
+local loss_window=15
 local exchange={
  [1]={id=1551,name='Cloudy Orb',seals=20},[2]={id=1552,name='Sky Orb',seals=30},
  [3]={id=1131,name='Star Orb',seals=40},[4]={id=1177,name='Comet Orb',seals=50},
@@ -89,22 +90,22 @@ function M.reset()M.pool={};M.seen={};M.live=nil;M.win_arm=nil;M.entry=nil;M.wea
 local function archive(h,now,result,source)
  local a=h.active
  a.result=result;a.result_source=source
- a.finished=now;a.elapsed=math.max(0,(a.exit_observed_at or now)-a.started)
+ a.finished=now;a.elapsed=math.max(0,(a.exit_observed_at or a.loss_observed_at or now)-a.started)
  h.runs[#h.runs+1]=a;h.active=nil;M.reset()
 end
 local function auto_archive(h,now)
  local a=h.active
  if a.win_observed_at then archive(h,now,'win','victory exit')
- elseif a.loss_observed_at then archive(h,now,'loss','loss receipt and exit')
+ elseif a.loss_observed_at then archive(h,now,'loss',a.loss_source or 'loss receipt and exit')
  else archive(h,now,'unknown',a.exit_observed_at and 'unclassified exit' or 'no terminal receipt') end
 end
 function M.tick(c,now)
  local p=c.mog_rank;local h=p and p.bcnm;local a=h and h.active
  if not a or a.source~='observed entry' or p.owner~=a.owner or now<a.started then return false end
- local terminal=a.exit_observed_at
+ local terminal=a.exit_observed_at or a.loss_observed_at
  if not terminal then
   if now-a.started<=3600 then return false end
- elseif now-terminal<12 then return false
+ elseif now-terminal<12 or (not a.win_observed_at and not a.loss_observed_at and now-terminal<=loss_window) then return false
  elseif now-terminal<330 then
   -- Stay open for final recipient receipts, even after the result scene.
   if a.win_observed_at and #a.drops==0 then return false end
@@ -145,7 +146,7 @@ function M.command(c,args,ctx,now)
   if r~='win' and r~='loss' and r~='unknown' and r~='observed'then return {'Usage: /pq bcnm finish win|loss|unknown|observed'},false end
   local observed=r=='observed'
   a.result=observed and (a.win_observed_at and 'win' or 'loss') or r
-  a.result_source=observed and (a.win_observed_at and 'victory exit' or 'loss receipt and exit') or 'manual'
+  a.result_source=observed and (a.win_observed_at and 'victory exit' or a.loss_source or 'loss receipt and exit') or 'manual'
   a.finished=now;a.elapsed=math.max(0,now-a.started)
   h.runs[#h.runs+1]=a;h.active=nil;M.reset()
   return {'Saved '..a.name..': '..a.result..(observed and ' (observed result).' or ' (user-confirmed).')},true
@@ -227,14 +228,18 @@ local function observe_exit(e,a,ctx,now)
   -- On entry, the server can emit its numbered scene around the entry receipt.
   if scene==32000 and a.source=='observed entry' then return false end
   if scene==32002 and (numbered or u(s,o+6,2)~=0) then return false end
-  M.win_arm=nil
-  -- These fights use a plain 32002. It is not sufficient on its own.
-  if scene==32002 and not numbered and u(s,o+6,2)==0 and a.entry_observed_at
-    and fresh(M.loss,ctx,now,15) and M.loss.run==a then
-   M.loss=nil;a.loss_observed_at=now;a.exit_observed_at=now;return true
+  -- A plain 32002 is also used for kicks. Do not call it a loss without
+  -- the associated local receipt, which may arrive after the exit scene.
+  if scene==32002 then
+   a.exit_observed_at=now
+   if a.entry_observed_at and fresh(M.loss,ctx,now,loss_window) and M.loss.run==a then
+    M.loss=nil;M.win_arm=nil
+    a.loss_observed_at=a.loss_observed_at or now
+    a.loss_source=a.loss_source or 'loss receipt and exit'
+   end
+   return true
   end
-  M.loss=nil
-  if scene==32002 then a.exit_observed_at=now;return true end
+  M.win_arm=nil;M.loss=nil
   return false
  end
  if not numbered or u(s,o+6,2)~=8 or u(s,24,4)~=a.zone or u(s,32,4)~=0 or u(s,36,4)~=0 then return false end
@@ -313,9 +318,18 @@ local function special(c,e,ctx,now)
  elseif (msg==venue.cleanup or msg==venue.timeout) and p0==0 and p1==0 and p2==0 and p3==0 then
   M.entry=nil;M.wear=nil
   local a=current(c,ctx,now)
-  if a and M.win_arm==a and a.entry_observed_at and not a.win_observed_at
-    and (not M.last_loss or M.last_loss.owner~=ctx.owner or M.last_loss.raw~=e.data) then
-   M.last_loss={owner=ctx.owner,raw=e.data}
+  if a and M.win_arm==a and a.entry_observed_at and not a.win_observed_at and not a.loss_observed_at
+    and (not a.exit_observed_at or now>=a.exit_observed_at and now-a.exit_observed_at<=loss_window) then
+   -- Phoenix sends the party-fallen message only from the LOST cleanup
+   -- branch, not at first KO (when a group may still recover). An event can
+   -- be absent if the client is already busy. Timeout alone stays pending.
+   if msg==venue.cleanup or a.exit_observed_at then
+    a.loss_observed_at=now
+    a.loss_source=msg==venue.cleanup and 'party wipe cleanup' or 'loss receipt and exit'
+    if a.exit_observed_at then M.win_arm=nil end
+    M.loss=nil;return true
+   end
+   if M.loss and M.loss.run==a then return false end
    M.loss={owner=ctx.owner,zone=ctx.zone,at=now,run=a}
   end
  end
@@ -454,6 +468,7 @@ function M.lines(c,item_name)
   elseif r==h.active and r.loss_observed_at then result='loss observed; awaiting finish'
   elseif r.result_source=='victory exit' then result='win (observed victory exit)'
   elseif r.result_source=='loss receipt and exit' then result='loss (observed exit and loss message)' end
+  if r.result_source=='party wipe cleanup' then result='loss (observed party wipe and ejection notice)' end
   local used=r.orb_used or (r.star_orb_used and 'Star Orb')
   if used then result=result..' | own '..used..' used' end
   lines[#lines+1]=string.format('#%d %s | %s | %s',r.id,r.name,result,os.date('%Y-%m-%d %H:%M',r.started))

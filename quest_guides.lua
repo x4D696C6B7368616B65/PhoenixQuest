@@ -587,7 +587,6 @@ do
         local g=assert(guides[b[1]])
         local a,z=g.steps[2],g.steps[5]
         assert(a.id=='step2' and z.id=='step5')
-        a.text=a.text..' For optional timing notes, open Pinned > Mog House | beds, waits & Moghancements > Mog Safe expansion checks. These are player notes, not server readiness checks.'
         z.title='Finish the Moogle’s return scene'
         z.text='Speak to your Moogle after the wait and re-entry, and finish the return scene. Check the quest under Completed. The public source awards '..b[3]..
             ' and then attempts +10 for both Mog Safe containers. Verify your actual accessible capacities separately; the journal does not read sizes. No reward item or free Inventory slot is needed.'

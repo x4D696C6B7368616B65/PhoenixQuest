@@ -6,6 +6,15 @@ local M={data=D,max_episode=7200,max_gap=15,arrival_timeout=120,revival_grace=3}
 local int=S.integer
 local sessions=setmetatable({},{__mode='k'})
 local keys={'deaths','revivals','raises','reraises','bloodwarps','unknown'}
+-- Older builds included HP-only transitions in "revivals", so that field
+-- alone is not evidence of a completed Raise. Preserve it for old saves.
+function M.confirmed_revivals(row)
+ if type(row)~='table'then return 0 end
+ if int(row.confirmed_revivals,0,2147483647)then return row.confirmed_revivals end
+ return math.min(2147483647,
+  (int(row.raises,0,2147483647)and row.raises or 0)
+  +(int(row.reraises,0,2147483647)and row.reraises or 0))
+end
 local function valid_owner(v)return type(v)=='string' and v:match('^%d+:[^:]+$')~=nil end
 function M.ensure(c)
  local p=R.ensure(c);local g=p.job_life
@@ -56,9 +65,15 @@ end
 local function add(g,job,key)
  local row=g.by_job[tostring(job)];row[key]=math.min(2147483647,row[key]+1)
 end
-local function finish(g,s,kind,now)
+local function finish(g,s,kind,now,proved_raise)
  local p=g.pending;if not p then return false end
- add(g,p.job,kind);if kind~='bloodwarps'then add(g,p.job,'revivals')end;g.last={job=p.job,kind=kind,at=now,serial=p.serial}
+ local row=g.by_job[tostring(p.job)]
+ local proved=M.confirmed_revivals(row)
+ add(g,p.job,kind)
+ if proved_raise then
+  add(g,p.job,'revivals');row.confirmed_revivals=math.min(2147483647,proved+1)
+ end
+ g.last={job=p.job,kind=kind,at=now,serial=p.serial}
  g.pending=nil;s.dead=nil;clear_proof(s);return true
 end
 local function resolve(g,s,now)
@@ -73,10 +88,14 @@ local function resolve(g,s,now)
   if now>=h.at and now-h.at<=M.arrival_timeout then return false end
   s.home=nil;h=nil
  end
- if a and not h and r.zone==a.zone and now>=a.at and now-a.at<=10 then
-  return finish(g,s,a.kind,now)
+ if a and not h and r.zone==a.zone and now>=a.at and now-a.at<=10
+  and r.last>=a.at-3 and r.last<=a.at+10 then
+  return finish(g,s,a.kind,now,true)
  end
- if now-r.at>=M.revival_grace then return finish(g,s,'unknown',now)end
+ -- A lone positive packet can occur during temporary status churn. An
+ -- independently observed living status after the grace only re-arms death
+ -- tracking; no Raise or revival credit is awarded without explicit proof.
+ if r.last-r.at>=M.revival_grace then return finish(g,s,'unknown',now)end
  return false
 end
 -- Official IParty:GetMemberHP positive HP can refresh a living baseline only.
@@ -99,12 +118,13 @@ function M.observe(c,ctx,alive,now)
  if g.pending and (now<g.pending.at or now-g.pending.at>M.max_episode)then g.pending=nil;s.dead=nil;clear_proof(s);changed=true end
  if alive then
   if g.pending and s.dead then
-   s.revival=s.revival or {at=now,zone=ctx.zone}
+   s.revival=s.revival or {at=now,last=now,zone=ctx.zone}
    if s.revival.zone~=ctx.zone then
     local home=s.home
     if not home or not home.arrived or home.zone~=ctx.zone then clear_proof(s)end
-    s.revival={at=now,zone=ctx.zone}
+    s.revival={at=now,last=now,zone=ctx.zone}
    end
+   s.revival.last=now
    changed=resolve(g,s,now) or changed
   elseif g.pending then
    -- A saved open episode without an observed dead state is not proof of an
@@ -113,15 +133,9 @@ function M.observe(c,ctx,alive,now)
   end
   if not g.pending then s.last={alive=true,at=now,zone=ctx.zone,job=ctx.main_job};s.alive_at=now;s.alive_zone=ctx.zone;s.dead=nil end
  else
-  if g.pending and s.revival then
-   -- A new observed death after positive HP proves that intervening return
-   -- happened even when its cause never became attributable. Do not collapse
-   -- two rapid deaths into one pending episode.
-   local r=s.revival;changed=finish(g,s,'unknown',now) or changed
-   s.alive_at=r.at;s.alive_zone=r.zone
-  end
   if g.pending then
-   -- Pending death already owns its job. Never move it to a later job reading.
+   -- Another zero-HP status disqualifies a transient positive sample. Keep
+   -- this same death open until the return is proved or remains stably alive.
    s.dead=true;s.revival=nil
   end
   s.dead=true
@@ -157,8 +171,11 @@ function M.raise_success(c,ctx,kind,now)
  if not g or not g.pending or not s.dead or (kind~='raises' and kind~='reraises' and kind~='unknown')
   or not int(ctx.zone,1,511) or now<g.pending.at or now-g.pending.at>M.max_episode then return false end
  if s.raise and (s.raise.kind~=kind or s.raise.zone~=ctx.zone)then kind='unknown'end
+ local r=s.revival
  s.raise={kind=kind,zone=ctx.zone,at=now}
- return resolve(g,s,now)
+ local changed=resolve(g,s,now)
+ if changed and not g.pending and r then s.alive_at=r.last;s.alive_zone=r.zone end
+ return changed
 end
 function M.home_request(c,ctx,destination,now)
  local g,s=ready(c,ctx,now)
@@ -186,7 +203,8 @@ function M.invalidate(c)
 end
 function M.view(c,job,kind)
  local g=M.ensure(c);if not int(job,1,18) or not D.labels[kind]then return nil end
- local n=g.by_job[tostring(job)][kind];local earned={}
+ local row=g.by_job[tostring(job)]
+ local n=kind=='revivals' and M.confirmed_revivals(row) or row[kind];local earned={}
  for tier,threshold in ipairs(D.thresholds)do
   if n>=threshold and kind~='unknown'then earned[#earned+1]={tier=tier,threshold=threshold,name=D.title(job,kind,tier)}end
  end

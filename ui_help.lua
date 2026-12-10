@@ -12,11 +12,24 @@ function M.fit(imgui,label)
     local text=width(imgui.CalcTextSize(label))
     if type(available)=='number' and type(text)=='number' then imgui.SetNextItemWidth(math.max(70,math.min(200,available-text-12))) end
 end
+-- Ashita's TextWrapped takes a printf format, not a literal string.
+-- Pass descriptions through the unformatted widget, with native wrapping.
+function M.literal(imgui,description,wrap)
+    local raw=type(imgui.TextUnformatted)=='function'
+    local can_wrap=type(imgui.PushTextWrapPos)=='function' and type(imgui.PopTextWrapPos)=='function'
+    if raw and (not wrap or can_wrap) then
+        if wrap then imgui.PushTextWrapPos(0)end
+        imgui.TextUnformatted(description)
+        if wrap then imgui.PopTextWrapPos()end
+    else
+        imgui.TextWrapped((description:gsub('%%','%%%%')))
+    end
+end
 function M.tip(imgui,description)
     if type(imgui.IsItemHovered)~='function' or not imgui.IsItemHovered() then return end
     if type(imgui.BeginTooltip)~='function' or type(imgui.EndTooltip)~='function' then return end
     local tip=Tip.begin(imgui)
-    if type(imgui.TextUnformatted)=='function' then imgui.TextUnformatted(description) else imgui.TextWrapped(description) end
+    M.literal(imgui,description,false)
     Tip.finish(imgui,tip)
 end
 return M

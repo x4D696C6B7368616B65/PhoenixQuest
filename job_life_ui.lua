@@ -21,12 +21,13 @@ function M.draw(i,ctx)
     end
     if v.next_threshold then text(i,T.colors.muted,'Next hidden title: '..v.next_threshold)end
    end
-   if row.revivals>0 then text(i,T.colors.muted,'Raise source unavailable')end
+   local earlier=math.max(0,row.revivals-J.confirmed_revivals(row))
+   if earlier>0 then text(i,T.colors.muted,'Earlier unverified returns: '..earlier)end
   end
  end
  if i.CollapsingHeader('How these counts work##job_life_help')then
   text(i,T.colors.muted,'Deaths require your confirmed death message and matching zero-HP/death status after a recent living observation. Loading while already defeated does not invent a death. Current positive own HP only maintains a living baseline. A missed or interrupted observation can undercount.')
-  text(i,T.colors.muted,'Revivals are confirmed returns to life, not offers or attempts. Blood warps are counted separately. External Raise and Reraise cannot be distinguished from these observations.')
+  text(i,T.colors.muted,'Confirmed revivals require a completed Raise or Reraise animation and living status. Offers and HP changes alone never count. Blood warps are separate; the revival source is not always distinguishable.')
   text(i,T.colors.muted,'Blood warp means a successful Home Point return after a recorded death, in the same zone or another zone. It does not guess why you returned. Failed attempts do not count. Loading keeps a bounded episode for up to 2 hours; logout, disabling or uncertain ownership ends it. Missing, contradictory or ambiguous evidence can undercount.')
   text(i,T.colors.muted,'Unearned title names stay hidden. Titles are cosmetic and do not award XP. The observer never sends game actions.')
  end

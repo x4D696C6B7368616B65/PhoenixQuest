@@ -41,11 +41,14 @@ function M.snapshot(c,now,counts)
             if r.result=='win' then wins=wins+1 elseif r.result=='loss' then losses=losses+1 else unknown=unknown+1 end
         end
     end
-    local deaths,revivals,bloodwarps=0,0,0
+    local deaths,revivals,bloodwarps,unverified=0,0,0,0
+    local JobLife=require('job_life')
     local jobs=tab(owned(p,'job_life').by_job)
     for job=1,18 do
         local j=tab(jobs[tostring(job)])
-        deaths=deaths+n(j.deaths);revivals=revivals+n(j.revivals);bloodwarps=bloodwarps+n(j.bloodwarps)
+        local confirmed=JobLife.confirmed_revivals(j)
+        deaths=deaths+n(j.deaths);revivals=revivals+confirmed;bloodwarps=bloodwarps+n(j.bloodwarps)
+        unverified=unverified+math.max(0,n(j.revivals)-confirmed)
     end
     local collection=require('seasonal').collection_count(counts)
     local xp=n(p.xp);local level=Rank.level(xp)
@@ -62,6 +65,15 @@ function M.snapshot(c,now,counts)
     craft_rows[#craft_rows+1]=row('Mining finds',gather.mining)..' | '..row('Logging finds',gather.logging)
     craft_rows[#craft_rows+1]=row('Harvesting finds',gather.harvesting)..' | '..row('Excavation finds',gather.excavation)
     craft_rows[#craft_rows+1]=row('Chocobo digging finds',gather.digging)
+    local monsters=tab(p.monsters)
+    local combat_rows={
+        row('Recorded enemy defeats',monsters.total)..' | '..row('Cycle rank defeats',tab(monsters.cycle).total),
+        row('Personal NM claims',claims),row('NM victories',kills),
+        row('BCNM wins',wins)..' | '..row('Losses',losses),
+        row('Deaths',deaths)..' | '..row('Confirmed revivals',revivals)..' | '..row('Blood warps',bloodwarps),
+        row('BCNM outcomes unknown',unknown),
+    }
+    if unverified>0 then combat_rows[#combat_rows+1]=row('Earlier unverified returns',unverified)end
     return {
         headline='PhoenixQuest level '..level..(merits>0 and (' | Merits: '..fmt(merits)) or '')..' | '..fmt(xp)..' total XP',
         xp=row('XP today',day.key==Clock.day(now) and day.xp)..' | '..row('XP this week',week.key==Clock.week(now) and week.xp),
@@ -72,12 +84,7 @@ function M.snapshot(c,now,counts)
                 collection and row('Known festival items owned',collection) or 'Known festival items owned: —',
             }},
             {name='Crafting & fishing',rows=craft_rows},
-            {name='Combat',rows={
-                row('Tracked defeats',tab(tab(p.monsters).cycle).total),row('Personal NM claims',claims),
-                row('NM victories',kills),row('BCNM wins',wins)..' | '..row('Losses',losses),
-                row('Deaths',deaths)..' | '..row('Revivals',revivals)..' | '..row('Blood warps',bloodwarps),
-                row('BCNM outcomes unknown',unknown),
-            },detail='NM journal',detail_label='NM history'},
+            {name='Combat',rows=combat_rows,detail='NM journal',detail_label='NM history',bcnm=true},
             {name='Travel',rows={
                 row('Unique zones',loc.zones)..' | '..row('Known regions',loc.regions),
                 row('Boat boardings',l.boats)..' | '..row('Pirate encounters',n(pirates['227'])+n(pirates['228'])),
@@ -134,6 +141,9 @@ function M.draw(i,ctx)
         if group.detail and ctx.open_stats_detail and type(i.SmallButton)=='function' and
             i.SmallButton(group.detail_label..'##pq_stats_'..group.detail) then
             ctx.open_stats_detail(group.detail)
+        end
+        if group.bcnm and type(i.SmallButton)=='function' and i.SmallButton('BCNM ledger##pq_stats_bcnm')then
+            require('bcnm_ledger').open[1]=true
         end
         i.Dummy({cw,0})
         i.EndGroup()

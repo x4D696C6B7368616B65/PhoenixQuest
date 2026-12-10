@@ -1,9 +1,9 @@
 -- Passive furnishing reference + explicit personal notes. No gameplay actions.
 local M={}
 M.rows={
- {key='112:100',name='Give a Moogle a Break',bed=5,bed_name='Bronze Bed',fame=3,pair='1 Power Bow + 1 Beetle Ring'},
- {key='112:101',name='The Moogle Picnic',bed=4,bed_name='Mahogany Bed',fame=5,pair='1 Shrimp Lure + 1 Selbina Butter'},
- {key='112:102',name='Moogles in the Wild',bed=6,bed_name="Noble's Bed",fame=7,pair='1 Raptor Mantle + 1 Wool Hat'},
+ {key='112:100',quest_id=100,name='Give a Moogle a Break',bed=5,bed_name='Bronze Bed',fame=3,pair='1 Power Bow + 1 Beetle Ring'},
+ {key='112:101',quest_id=101,name='The Moogle Picnic',bed=4,bed_name='Mahogany Bed',fame=5,pair='1 Shrimp Lure + 1 Selbina Butter'},
+ {key='112:102',quest_id=102,name='Moogles in the Wild',bed=6,bed_name="Noble's Bed",fame=7,pair='1 Raptor Mantle + 1 Wool Hat'},
 }
 local bykey={};for _,r in ipairs(M.rows)do bykey[r.key]=r end
 local function integer(n,a,b)return type(n)=='number'and n==n and n%1==0 and n>=a and n<=b end
