@@ -91,18 +91,19 @@ function M.opportunities(c,state,counts,now,all)
     local p=T.ensure(c);local zone=T.live.zone;local rows={};local uncertain={}
     if not zone then return rows end
     for _,r in ipairs(T.rows) do
-        local s=T.status(c,state,r,counts)
         local scope,label=M.scope(r,zone,p.region[1])
         -- City-wide lists still identify the actual starter district as a detour.
         if r.starter and r.starter~=zone and scope==0 then scope,label=1,'SAME CITY' end
         if r.kind=='outpost' and home_city(zone) then scope,label=1,'HOME NATION' end
-        local local_start=p.region[1] or not r.starter or r.starter==zone or (r.kind=='wildcat' and s.quest and (s.quest.active==true or s.quest.done>0))
+        -- Off-scope routes cannot contribute a card or a dismissal receipt.
+        local s=scope and T.status(c,state,r,counts)
+        local local_start=scope and (p.region[1] or not r.starter or r.starter==zone or (r.kind=='wildcat' and s.quest and (s.quest.active==true or s.quest.done>0)))
         -- Active flags are deliberately not restored from disk. A missing
         -- snapshot cannot end a dismissal captured during an eligible visit.
         if scope and not s.confirmed and s.quest and s.quest.active==nil and s.quest.done==0 and not s.quest.completed
             and not (r.min_level and T.live.level and T.live.level<r.min_level)
             and not Steps.hidden(c,state,r.quest) then uncertain[r.id]=true end
-        local offered=r.kind=='outpost' and T.op_destination_offered(c,state,r.id,now)
+        local offered=scope and r.kind=='outpost' and T.op_destination_offered(c,state,r.id,now)
         if scope and local_start and not s.confirmed and not offered and not (r.quest~='' and Steps.hidden(c,state,r.quest)) then
             local row={id='travel:'..r.id,key=r.id,kind='travel',title=r.name,location=r.where,
                 progress=label..' | '..s.label,scope=scope,priority=50,automatic=true,quest_key=r.quest~='' and r.quest or nil}

@@ -3,6 +3,7 @@ local inventory=require('inventory')
 -- Sources: LandSandBoat scripts/enum/item.lua, quests/otherAreas/Its_Raining_Mannequins.lua,
 -- zones/Windurst_Walls/npcs/Yoran-Oran.lua. Retrieved 2026-10-14.
 local D=require('detector')
+local Availability=require('phoenix_availability')
 local recipes=require('recipes')
 local filter=require('recipe_filter')
 local prefs=require('preferences')
@@ -86,7 +87,7 @@ function M.evaluate(tracker,counts,state,show_crafts,config)
     for key,def in pairs(M.definitions) do
         local completed
         if def.kind=='craft' or def.kind=='event' then completed=false else completed=D.flag(state,'completed',def.port,def.id) end
-        local relevant=def.event~='seasonal' or Seasonal.hints_enabled(config)
+        local relevant=not Availability.later_gobbiebag(key) and (def.event~='seasonal' or Seasonal.hints_enabled(config))
         if def.kind=='craft' then
             relevant=false
             if show_crafts~=false and config.craft_enabled[def.craft][1] then

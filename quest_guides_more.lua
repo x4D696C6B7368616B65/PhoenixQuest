@@ -622,11 +622,11 @@ return {
             },
             {
                 ["id"]="sword",
-                ["title"]="Take the Palborough boat to Zeruhn",
+                ["title"]="Get Chaosbringer (skip the boat if owned)",
                 ["zone"]="Zeruhn Mines",
                 ["zone_id"]=172,
                 ["where"]="Arrive from Palborough Mines",
-                ["text"]="Use the Palborough Mines boat route into Zeruhn Mines to trigger Zeid's scene. Leave an Inventory slot for Chaosbringer. Entering Zeruhn by a different route does not meet this source condition.",
+                ["text"]="Already have Chaosbringer? Check this step and go straight to the 100-kill step. Otherwise, take the Palborough Mines boat to Zeruhn Mines for Zeid's scene and leave a main Inventory slot free. Entering Zeruhn another way does not trigger the reward.",
                 ["complete_when"]="Chaosbringer is received.",
             },
             {
@@ -635,8 +635,8 @@ return {
                 ["zone"]="Zeruhn Mines",
                 ["zone_id"]=172,
                 ["where"]="Choose a safe hunting area; the kills are not restricted to Zeruhn",
-                ["text"]="Equip Chaosbringer and deliver the finishing blow with an ordinary attack while the relevant quest is accepted. The item script increments its counter on ATTACK, so do not rely on weapon-skill, spell or pet kills. The addon does not read or increment this hidden kill counter. Keep the sword: actually dropping it resets the source counter.",
-                ["complete_when"]="You have tracked at least 100 qualifying finishing attacks; the next entry scene is the confirmation.",
+                ["text"]="Equip Chaosbringer and deliver the finishing blow with an ordinary attack while the relevant quest is accepted. The item script increments its counter on ATTACK, so do not rely on weapon-skill, spell or pet kills. PQ tracks observed qualifying melee kills locally, not the hidden game counter. Set your starting tally if you already fought. Keep the sword: actually dropping it resets the game counter; correct your local tally if needed.",
+                ["complete_when"]="Your tally reaches 100 qualifying finishing blows. The Beadeaux scene is the actual confirmation.",
             },
             {
                 ["id"]="beadeaux",

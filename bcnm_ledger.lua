@@ -1,69 +1,42 @@
 -- Read-only Phoenix receipts. Automatic runs retain manual fallback and overrides.
 local M={open={false},pool={},seen={},live=nil,page=0}
 local R=require('mog_rank');local P=require('packet_event');local u=require('mastery').u
--- Event 32001 carries a per-zone index, not the canonical battlefield ID.
--- Source: Phoenix live, scripts/globals/battlefield.lua onBattlefieldWin and
--- scripts/battlefields/{Horlais_Peak/under_observation,Waughroon_Shrine/worms_turn}.lua;
--- src/map/packets/s2c/0x034_eventnum.{h,cpp} defines the numbered scene.
--- Identity is the zone AND per-zone index; shared orb/index pairs are real.
-local wins={
- ['under observation']={zone=139,index=12,orb=1131},
- ['shooting fish']={zone=139,index=9,orb=1551},
- ["the worm's turn"]={zone=144,index=1,orb=1131},
- ['royal jelly']={zone=144,index=13,orb=1131},
- ['up in arms']={zone=144,index=15,orb=1130},
- ['crustacean conundrum']={zone=144,index=10,orb=1551},
- ['steamed sprouts']={zone=146,index=1,orb=1131},
- ['charming trio']={zone=146,index=9,orb=1551},
- ['petrifying pair']={zone=140,index=3,orb=1552},
-}
-wins['double dragonian']={zone=139,index=15,orb=1175}
-wins['hostile herbivores']={zone=139,index=4,orb=1177}
-wins['tails of woe']={zone=139,index=1,orb=1131}
-wins['eye of the tiger']={zone=139,index=13,orb=1177}
-wins['wings of fury']={zone=140,index=2,orb=1551}
-wins['operation desert swarm']={zone=144,index=17,orb=1178}
-wins['treasure and tribulations']={zone=146,index=4,orb=1177}
-wins['wild wild whiskers']={zone=146,index=14,orb=1130}
-wins['let sleeping dogs die']={zone=206,index=10,orb=1552,repeat_after=30}
-wins['undying promise']={zone=206,index=12,orb=1131,repeat_after=4}
-wins['factory rejects']={zone=206,index=13,orb=1131}
-local by_entry={}
-for _,g in ipairs(require('bcnm_fight_guides').guides)do
- local r=wins[g.name:lower()]
- if r then
-  r.name=g.name;r.mobs={}
-  for _,p in ipairs(g.mobs)do r.mobs[p:match('[^/]+$'):lower():gsub('[^%w]','')]=true end
-  if g.name=='Undying Promise'then r.mobs.ghulibeaban=true end
-  by_entry[r.zone]=by_entry[r.zone] or {}
-  assert(not by_entry[r.zone][r.index],'duplicate battlefield entry')
-  by_entry[r.zone][r.index]=r
- end
+-- Tracking does not depend on which encounters have hand-written strategy guides.
+local D=require('bcnm_tracking_data')
+local wins,by_entry,venues={}, {},D.venues
+for _,r in ipairs(D.fights)do
+ wins[r.name:lower()]=r
+ by_entry[r.zone]=by_entry[r.zone] or {}
+ assert(not by_entry[r.zone][r.index],'duplicate battlefield entry')
+ by_entry[r.zone][r.index]=r
 end
--- Horlais' public entity data: three Under Observation arena groups.
-local uo_crates={[17346675]=true,[17346679]=true,[17346683]=true}
-local uo_mobs={}
-for _,first in ipairs({17346672,17346676,17346680})do
- uo_mobs[first]='Sobbing Eyes';uo_mobs[first+1]='Compound Eyes';uo_mobs[first+2]='Compound Eyes'
-end
-local common={entry=7610,wear=7548,cleanup=7582,timeout=7237}
-local venues={[139]=common,[144]=common,[146]=common,[206]={entry=7609,wear=7548,cleanup=7582,timeout=7237},[140]={entry=7765,wear=475,cleanup=509,timeout=164}}
-local loss_window=15
+local loss_window,run_window=15,3900 -- allow a full 60-minute battlefield plus exit overhead
 local exchange={
  [1]={id=1551,name='Cloudy Orb',seals=20},[2]={id=1552,name='Sky Orb',seals=30},
  [3]={id=1131,name='Star Orb',seals=40},[4]={id=1177,name='Comet Orb',seals=50},
  [5]={id=1130,name='Moon Orb',seals=60},[6]={id=1175,name='Clotho Orb',seals=30,kindred=true},
  [7]={id=1178,name='Lachesis Orb',seals=30,kindred=true},
+ [8]={id=1180,name='Atropos Orb',seals=30,kindred=true},[9]={id=1553,name='Themis Orb',seals=99,kindred=true},
 }
-local orb_names,messages,seal_type={},{},{}
+local orb_names,messages,seal_type={[2108]="Monarch's Orb"},{},{}
 for _,o in pairs(exchange)do
  orb_names[o.id]=o.name
  o.currency=o.kindred and 'Kindred’s Seals' or 'Beastmen’s Seals'
  seal_type[o.name:lower()]=o.currency
 end
-for _,v in pairs(venues)do for _,m in pairs(v)do messages[m]=true end end
+for _,v in pairs(venues)do for _,m in pairs(v)do if m~=0 then messages[m]=true end end end
 function M.zone_supported(z)return z==246 or venues[z]~=nil end
-function M.fight_supported(name)return wins[name:lower()]~=nil end
+function M.fight_supported(name)return type(name)=='string' and wins[name:lower()]~=nil end
+function M.is_live(c)
+ local h=c.mog_rank and c.mog_rank.bcnm
+ return M.live~=nil and h and h.active and h.active.id==M.live
+end
+function M.wants_live(c,e)
+ if not M.is_live(c) and not (e.id==0x0D3 and next(M.pool)) then return false end
+ if e.id==0x029 then return e.size==28 and u(e.data,24,2)==6 end
+ if e.id==0x038 then return e.size==20 and e.data:sub(13,16)=='open' end
+ return (e.id==0x0D2 or e.id==0x0D3) and e.size==60
+end
 -- Provenance: Phoenix onBattlefieldEnter/onBattlefieldTick in
 -- scripts/globals/battlefield.lua, zone IDs.lua, the Shami NPC and npc_util,
 -- and the native TALKNUMWORK packet constructor. This never sends a packet.
@@ -72,7 +45,7 @@ function M.wants(e)
   local o=e.id==0x034 and 40 or 8
   if e.size~=(o==40 and 52 or 20) then return false end
   local scene=u(e.data,o+4,2)
-  return M.shami~=nil or scene==322 or scene==32000 or scene==32001 or scene==32002
+  return M.shami~=nil or scene==322 or scene==32001 or scene==32002
  end
  if e.id~=0x02A or e.size~=64 then return false end
  local id=u(e.data,26,2)-32768
@@ -86,38 +59,41 @@ function M.ensure(c)
  local p=R.ensure(c);if type(p.bcnm)~='table'then p.bcnm={runs={},orbs={},serial=0}end
  return p.bcnm
 end
-function M.reset()M.pool={};M.seen={};M.live=nil;M.win_arm=nil;M.entry=nil;M.wear=nil;M.loss=nil;M.shami=nil;M.kill_seen={};M.crate_touch=nil end
+function M.reset()M.pool={};M.seen={};M.live=nil;M.win_arm=nil;M.wear=nil;M.shami=nil;M.kill_seen={};M.crate_touch=nil end
 local function archive(h,now,result,source)
  local a=h.active
  a.result=result;a.result_source=source
- a.finished=now;a.elapsed=math.max(0,(a.exit_observed_at or a.loss_observed_at or now)-a.started)
+ a.finished=now;a.elapsed=math.max(0,(a.exit_observed_at or a.loss_observed_at or a.crate_opened_at or now)-a.started)
  h.runs[#h.runs+1]=a;h.active=nil;M.reset()
 end
 local function auto_archive(h,now)
  local a=h.active
  if a.win_observed_at then archive(h,now,'win','victory exit')
+ elseif a.crate_opened_at and a.entry_observed_at and a.source=='observed entry' then archive(h,now,'win','verified battlefield crate')
  elseif a.loss_observed_at then archive(h,now,'loss',a.loss_source or 'loss receipt and exit')
  else archive(h,now,'unknown',a.exit_observed_at and 'unclassified exit' or 'no terminal receipt') end
 end
 function M.tick(c,now)
  local p=c.mog_rank;local h=p and p.bcnm;local a=h and h.active
  if not a or a.source~='observed entry' or p.owner~=a.owner or now<a.started then return false end
- local terminal=a.exit_observed_at or a.loss_observed_at
+ local box_win=a.crate_opened_at and a.entry_observed_at
+ local terminal=a.exit_observed_at or a.loss_observed_at or box_win
  if not terminal then
-  if now-a.started<=3600 then return false end
- elseif now-terminal<12 or (not a.win_observed_at and not a.loss_observed_at and now-terminal<=loss_window) then return false
+  if now-a.started<=run_window then return false end
+ elseif now-terminal<12 or (not a.win_observed_at and box_win and now-box_win<45)
+  or (not a.win_observed_at and not a.loss_observed_at and now-terminal<=loss_window) then return false
  elseif now-terminal<330 then
   -- Stay open for final recipient receipts, even after the result scene.
-  if a.win_observed_at and #a.drops==0 then return false end
+  if box_win and #a.drops==0 then return false end
   for _,d in ipairs(a.drops)do if d.recipient=='Unresolved'then return false end end
  end
  auto_archive(h,now);return true
 end
 local function current(c,ctx,now)
- local h=M.ensure(c);local a=h.active
+ local h=c.mog_rank and c.mog_rank.bcnm;local a=h and h.active
  if not a then return end
  if not ctx or ctx.owner~=R.ensure(c).owner or ctx.owner~=a.owner or M.live~=a.id then return end
- if ctx.zone~=a.zone or now<a.started or now-a.started>3600 then return end
+ if ctx.zone~=a.zone or now<a.started or now-a.started>run_window then return end
  return a
 end
 function M.command(c,args,ctx,now)
@@ -131,13 +107,7 @@ function M.command(c,args,ctx,now)
   h.serial=h.serial+1;h.active={id=h.serial,name=name,started=now,zone=ctx.zone,owner=ctx.owner,drops={},result='unknown',source='manual'}
   M.live=h.serial;M.pool={};M.seen={};M.kill_seen={};M.open[1]=true
   local rule=wins[name:lower()];M.win_arm=rule and rule.zone==ctx.zone and h.active or nil
-  if rule and fresh(M.entry,ctx,now,1800) and M.entry.index==rule.index then
-   h.active.entry_observed_at=M.entry.at
-   if M.entry.worn==rule.orb then h.active.orb_used=orb_names[rule.orb] end
-  elseif fresh(M.entry,ctx,now,1800) then
-   M.win_arm=nil -- a different observed entry must not bind to the manual label
-  end
-  M.entry=nil;M.wear=nil;M.loss=nil
+  M.wear=nil
   return {'BCNM started: '..name..'. Start inside the battlefield before opening the chest. Finish after loot distributes.'},true
  elseif op=='finish' then
   local r=args[3];local a=h.active
@@ -156,18 +126,17 @@ function M.command(c,args,ctx,now)
   if #h.orbs>=1000 then return {'Orb ledger full; history preserved.'},false end
   h.orbs[#h.orbs+1]={at=now,seals=seals,name=name,currency=seal_type[name:lower()],source='manual'};return {'Recorded orb exchange: '..name..', '..seals..' seals (manual).'},true
  elseif op=='resume' then
-  local a=h.active;if not a or a.owner~=ctx.owner or a.zone~=ctx.zone or now<a.started or now-a.started>3600 then return {'No recent same-zone run to resume. Finish unknown and start a new run.'},false end
-  M.live=a.id;M.pool={};M.seen={};M.win_arm=nil;return {'Loot capture resumed. Loot missed while unloaded cannot be recovered.'},false
- else M.open[1]=true;return {'BCNM ledger opened. /pq bcnm start uo | finish win|loss|unknown|observed | orb <seals> <orb name> | resume'},false end
+  local a=h.active;if not a or a.owner~=ctx.owner or a.zone~=ctx.zone or now<a.started or now-a.started>run_window then return {'No recent same-zone run to resume. Finish unknown and start a new run.'},false end
+  M.live=a.id;M.pool={};M.seen={};M.win_arm=a.entry_observed_at and not a.win_observed_at and a or nil;return {'Loot capture resumed. Loot missed while unloaded cannot be recovered.'},false
+ else M.open[1]=true;return {'BCNM ledger opened. Automatic tracking is on. Manual commands are in the ledger’s fallback section.'},false end
 end
 local function source_entity(ctx,id,index)
  return id>=16777216 and math.floor(id/4096)%4096==ctx.zone and id%4096==index
 end
 local function crate(ctx,a,id,index)
  if not source_entity(ctx,id,index) then return false end
- if a.name:lower()=='under observation'then return uo_crates[id]==true end
- local n=ctx.entity_name and ctx.entity_name(index,id)
- return type(n)=='string' and n:lower():gsub('[^%w]','')=='armourycrate'
+ local rule=wins[a.name:lower()]
+ return rule and rule.zone==ctx.zone and rule.crates[index]==true
 end
 function M.touch(c,event,ctx,now)
  local a=current(c,ctx,now)
@@ -187,24 +156,19 @@ local function mark_crate(a,id,now)
 end
 local function observe_open(e,a,ctx,now)
  local s=e.data
- if not a.entry_observed_at or e.size~=20 or s:sub(13,16)~='open' then return false end
+ if not a.entry_observed_at or a.loss_observed_at or e.size~=20 or s:sub(13,16)~='open' then return false end
  local id,index=u(s,4,4),u(s,16,2)
  if u(s,8,4)~=id or u(s,18,2)~=index or not crate(ctx,a,id,index) then return false end
  return mark_crate(a,id,now)
 end
 local function observe_kill(e,a,ctx,now)
- if not a.entry_observed_at or a.exit_observed_at or a.crate_opened_at or e.size~=28 then return false end
+ if not a.entry_observed_at or a.exit_observed_at or a.loss_observed_at or a.crate_opened_at or e.size~=28 then return false end
  local s=e.data
  if u(s,24,2)~=6 then return false end
  local actor,id,index=u(s,4,4),u(s,8,4),u(s,22,2)
  if not ctx.names or not ctx.names[actor] or not source_entity(ctx,id,index) then return false end
  local rule=wins[a.name:lower()];if not rule then return false end
- local name
- if rule.zone==139 and rule.index==12 then name=uo_mobs[id]
- else
-  local n=ctx.entity_name and ctx.entity_name(index,id)
-  if type(n)=='string' and rule.mobs[n:lower():gsub('[^%w]','')] then name=n end
- end
+ local name=rule.mobs[index]
  if not name then return false end
  M.kill_seen=M.kill_seen or {}
  a.kills=a.kills or {}
@@ -214,41 +178,70 @@ local function observe_kill(e,a,ctx,now)
  a.kills[name]=(a.kills[name] or 0)+1
  return true
 end
-local function observe_exit(e,a,ctx,now)
- if M.win_arm~=a or a.exit_observed_at or a.win_observed_at then return false end
+local function duplicate(cache,ctx,now,raw,seconds)
+ return fresh(cache,ctx,now,seconds) and cache.raw==raw
+end
+local function exit_receipt(e,ctx)
  local s=e.data;local numbered=e.id==0x034
- if e.size~=(numbered and 52 or 20) then return false end
+ if e.size~=(numbered and 52 or 20) then return end
  local o=numbered and 40 or 8
  local scene=u(s,o+4,2)
- if scene~=32001 and scene~=32002 and scene~=32000 then return false end
- -- Scene context and text table must be the active player's current zone.
- -- The scene actor can be an NPC; the packet is received by the local player.
- if u(s,4,4)==0 or u(s,o+2,2)~=a.zone or u(s,o+8,2)~=a.zone or u(s,o+10,2)~=0 then return false end
- if scene~=32001 then
-  -- On entry, the server can emit its numbered scene around the entry receipt.
-  if scene==32000 and a.source=='observed entry' then return false end
-  if scene==32002 and (numbered or u(s,o+6,2)~=0) then return false end
-  -- A plain 32002 is also used for kicks. Do not call it a loss without
-  -- the associated local receipt, which may arrive after the exit scene.
-  if scene==32002 then
-   a.exit_observed_at=now
-   if a.entry_observed_at and fresh(M.loss,ctx,now,loss_window) and M.loss.run==a then
-    M.loss=nil;M.win_arm=nil
-    a.loss_observed_at=a.loss_observed_at or now
-    a.loss_source=a.loss_source or 'loss receipt and exit'
-   end
+ if scene~=32001 and scene~=32002 then return end
+ -- The local scene actor may be the entry NPC; validate the two zone fields.
+ if u(s,4,4)==0 or u(s,o+2,2)~=ctx.zone or u(s,o+8,2)~=ctx.zone or u(s,o+10,2)~=0 then return end
+ if scene==32002 then
+  if not numbered and u(s,o+6,2)==0 then return 'exit' end
+  return
+ end
+ if not numbered or u(s,o+6,2)~=8 or u(s,24,4)~=ctx.zone or u(s,32,4)~=0 or u(s,36,4)~=0 then return end
+ local r=by_entry[ctx.zone] and by_entry[ctx.zone][u(s,28,4)]
+ local area=u(s,8,4)
+ if r and area>=1 and area<=((ctx.zone==29 or ctx.zone==140) and 1 or 3) then return 'win',r,area end
+end
+local function observe_exit(c,e,ctx,now)
+ local result,rule,area=exit_receipt(e,ctx)
+ if not result then return false end
+ local a=current(c,ctx,now)
+ if result=='exit' then
+  if not a or M.win_arm~=a or a.exit_observed_at then return false end
+  a.exit_observed_at=now
+  return true -- a kick or voluntary departure is not a confirmed loss
+ end
+ if duplicate(M.last_win,ctx,now,e.data,8) then return false end
+ if a then
+  -- An unrelated result must not disarm the actual ongoing run.
+  if M.win_arm~=a or a.win_observed_at or a.name:lower()~=rule.name:lower() then return false end
+ else
+  -- A verified win has its own fight identity. Do not invent the missing entry
+  -- time, orb owner, kills or loot if capture began at the victory scene.
+  local h=M.ensure(c)
+  if h.active then
+   local saved=h.active
+   if saved.owner~=ctx.owner or saved.zone~=ctx.zone or saved.name:lower()~=rule.name:lower()
+     or saved.source~='observed entry' or saved.win_observed_at or now<saved.started or now-saved.started>run_window then return false end
+   saved.win_observed_at=now;saved.exit_observed_at=now;saved.area=area
+   M.last_win={owner=ctx.owner,zone=ctx.zone,at=now,raw=e.data}
+   auto_archive(h,now);return true
+  end
+  local last=h.runs[#h.runs]
+  if last and last.result_source=='verified battlefield crate' and last.owner==ctx.owner and last.zone==ctx.zone and
+    last.name==rule.name and now>=last.finished and now-last.finished<=60 then
+   last.area=area;last.exit_observed_at=now;last.win_observed_at=now;last.result_source='victory exit'
+   M.last_win={owner=ctx.owner,zone=ctx.zone,at=now,raw=e.data}
    return true
   end
-  M.win_arm=nil;M.loss=nil
-  return false
+  if #h.runs>=1000 then return false end
+  h.serial=h.serial+1
+  a={id=h.serial,name=rule.name,started=now,finished=now,owner=ctx.owner,zone=ctx.zone,area=area,
+   drops={},result='win',source='observed victory only',result_source='victory exit',win_observed_at=now,
+   exit_observed_at=now}
+  h.runs[#h.runs+1]=a
  end
- if not numbered or u(s,o+6,2)~=8 or u(s,24,4)~=a.zone or u(s,32,4)~=0 or u(s,36,4)~=0 then return false end
- if M.last_win and M.last_win[a.owner]==s then return false end
+ M.last_win={owner=ctx.owner,zone=ctx.zone,at=now,raw=e.data}
  M.win_arm=nil
- if u(s,28,4)~=wins[a.name:lower()].index then return false end
- M.last_win={[a.owner]=s}
+ a.area=area
  a.win_observed_at=now;a.exit_observed_at=now
- -- Clear time is a record field, not this run's time. Keep treasure capture.
+ -- The clear-time argument is a battlefield record, not this run's duration.
  return true
 end
 local function receipt(e,ctx)
@@ -279,27 +272,36 @@ local function special(c,e,ctx,now)
   if not p or not fresh(p,ctx,now,135) or not p.choice or now<p.choice or now-p.choice>15
     or not p.orb or p0~=p.orb.id or p1~=0 or p2~=0 or p3~=0 or (msg~=6395 and msg~=6387) then return false end
   M.shami=nil
-  if msg~=6395 or M.last_purchase and M.last_purchase.owner==ctx.owner and M.last_purchase.raw==e.data then return false end
+  if msg~=6395 or duplicate(M.last_purchase,ctx,now,e.data,2) then return false end
   local h=M.ensure(c)
   if #h.orbs>=1000 then return false end
   h.orbs[#h.orbs+1]={at=now,seals=p.orb.seals,name=p.orb.name,currency=p.orb.currency,source='Shami grant'}
-  M.last_purchase={owner=ctx.owner,raw=e.data}
+  M.last_purchase={owner=ctx.owner,zone=ctx.zone,at=now,raw=e.data}
   return true
  end
  local venue=venues[ctx.zone];if not venue then return false end
- if msg==venue.wear and p0==0 and p1==0 and p2==0 and orb_names[p3] then
+ if venue.wear~=0 and msg==venue.wear and p0==0 and p1==0 and p2==0 and orb_names[p3] then
   M.wear={owner=ctx.owner,zone=ctx.zone,at=now,item=p3}
  elseif msg==venue.entry and p0==0 and p2==0 and p3==0 then
-  if M.last_entry and M.last_entry.owner==ctx.owner and M.last_entry.raw==e.data then return false end
-  M.last_entry={owner=ctx.owner,raw=e.data}
+  if duplicate(M.last_entry,ctx,now,e.data,2) then return false end
+  M.last_entry={owner=ctx.owner,zone=ctx.zone,at=now,raw=e.data}
   local worn=fresh(M.wear,ctx,now,5) and M.wear.item or nil
-  M.wear=nil;M.loss=nil
+  M.wear=nil
   local rule=by_entry[ctx.zone] and by_entry[ctx.zone][p1]
   local h=M.ensure(c);local old=h.active;local replaced=false
-  if old and (old.source=='observed entry' or old.exit_observed_at) then
-   auto_archive(h,now);old=nil;replaced=true
+  if old and old.source=='observed entry' and old.owner==ctx.owner and old.zone==ctx.zone and rule and
+    old.name==rule.name and not old.exit_observed_at and not old.loss_observed_at and now-old.started<=2 then
+   if worn==rule.orb and not old.orb_used then old.orb_used=orb_names[worn];return true end
+   return false
   end
-  if not rule then M.win_arm=nil;return old==nil and h.active==nil and replaced end
+  if old and (old.source=='observed entry' or old.exit_observed_at) then
+   -- Keep unresolved slots from a finished same-zone run. A newer treasure
+   -- list for a slot supersedes it; a later award can still settle the old run.
+   local pool=old.owner==ctx.owner and old.zone==ctx.zone and M.pool or nil
+   auto_archive(h,now);if pool then M.pool=pool end
+   old=nil;replaced=true
+  end
+  if not rule then M.win_arm=nil;return replaced end
   if old then
    if old.owner~=ctx.owner or old.zone~=ctx.zone or old.name:lower()~=rule.name:lower() then
     M.win_arm=nil;return false -- keep an explicitly started manual log
@@ -308,29 +310,23 @@ local function special(c,e,ctx,now)
    if worn==rule.orb then old.orb_used=orb_names[worn] end
    return true
   end
-  if #h.runs>=1000 then return false end
+  if #h.runs>=1000 then return replaced end
   h.serial=h.serial+1
   local a={id=h.serial,name=rule.name,started=now,entry_observed_at=now,zone=ctx.zone,owner=ctx.owner,
    drops={},kills={},result='unknown',source='observed entry'}
   if worn==rule.orb then a.orb_used=orb_names[worn] end
-  h.active=a;M.live=a.id;M.win_arm=a;M.pool={};M.seen={};M.kill_seen={};M.crate_touch=nil
+  h.active=a;M.live=a.id;M.win_arm=a;M.seen={};M.kill_seen={};M.crate_touch=nil
   return true
  elseif (msg==venue.cleanup or msg==venue.timeout) and p0==0 and p1==0 and p2==0 and p3==0 then
-  M.entry=nil;M.wear=nil
+  M.wear=nil
   local a=current(c,ctx,now)
-  if a and M.win_arm==a and a.entry_observed_at and not a.win_observed_at and not a.loss_observed_at
+  if a and M.win_arm==a and a.entry_observed_at and not a.win_observed_at and not a.crate_opened_at and not a.loss_observed_at
     and (not a.exit_observed_at or now>=a.exit_observed_at and now-a.exit_observed_at<=loss_window) then
-   -- Phoenix sends the party-fallen message only from the LOST cleanup
-   -- branch, not at first KO (when a group may still recover). An event can
-   -- be absent if the client is already busy. Timeout alone stays pending.
-   if msg==venue.cleanup or a.exit_observed_at then
-    a.loss_observed_at=now
-    a.loss_source=msg==venue.cleanup and 'party wipe cleanup' or 'loss receipt and exit'
-    if a.exit_observed_at then M.win_arm=nil end
-    M.loss=nil;return true
-   end
-   if M.loss and M.loss.run==a then return false end
-   M.loss={owner=ctx.owner,zone=ctx.zone,at=now,run=a}
+   -- The server emits these terminal receipts when disposing of the arena.
+   -- A warning that the party might be removed after its grace period is not a loss.
+   a.loss_observed_at=now
+   a.loss_source=msg==venue.cleanup and 'party wipe cleanup' or 'time limit expired'
+   return true
   end
  end
  return false
@@ -350,20 +346,14 @@ function M.incoming(c,event,ctx,now)
    end
    return false
   end
-  local a=current(c,ctx,now)
-  if a then return observe_exit(e,a,ctx,now) end
-  -- A terminal exit without an active ledger invalidates the last entry.
-  local o=e.id==0x034 and 40 or 8
-  if e.size==(o==40 and 52 or 20) and u(e.data,o+2,2)==ctx.zone then
-   local scene=u(e.data,o+4,2)
-   if scene==32001 or scene==32002 then M.entry=nil;M.wear=nil end
-  end
-  return false
+  if not venues[ctx.zone] then return false end
+  return observe_exit(c,e,ctx,now)
  end
- local a=current(c,ctx,now);if not a then return false end
- if e.id==0x029 then return observe_kill(e,a,ctx,now) end
- if e.id==0x038 then return observe_open(e,a,ctx,now) end
+ local a=current(c,ctx,now)
+ if e.id==0x029 then return a and observe_kill(e,a,ctx,now) or false end
+ if e.id==0x038 then return a and observe_open(e,a,ctx,now) or false end
  if e.id~=0x0D2 and e.id~=0x0D3 then return false end
+ if e.id==0x0D2 and not a then return false end
  local s=e.data;if type(s)~='string' or #s~=60 or e.size and e.size~=60 or e.data_modified and e.data_modified~=s then return false end
  local head=u(s,0,2);if head%512~=e.id or math.floor(head/512)*4~=60 then return false end
  local slot=s:byte(21);if slot>9 then return false end
@@ -374,19 +364,22 @@ function M.incoming(c,event,ctx,now)
    return false
   end
   local src,index=u(s,8,4),u(s,18,2)
-  local from_crate=s:byte(23)==1 and a.entry_observed_at and crate(ctx,a,src,index)
-  if a.source=='observed entry' and not from_crate then M.pool[slot]=nil;return false end
+  local from_crate=s:byte(23)==1 and not a.loss_observed_at and a.entry_observed_at and crate(ctx,a,src,index)
+  local rule=wins[a.name:lower()]
+  local from_mob=s:byte(23)==0 and not a.loss_observed_at and a.entry_observed_at and rule and rule.zone==ctx.zone and
+   source_entity(ctx,src,index) and rule.mobs[index]
+  if a.source=='observed entry' and not from_crate and not from_mob then M.pool[slot]=nil;return false end
   if from_crate and a.crate_id and a.crate_id~=src then M.pool[slot]=nil;return false end
   if item==0 or qty<1 or qty>255 then M.pool[slot]=nil;return false end
   local old=M.pool[slot];if old and old.raw==s then return false end
   if #a.drops>=100 or M.seen[s]then return false end
   M.seen[s]=true
   if from_crate then mark_crate(a,src,now) end
-  local d={item=item,qty=qty,at=now,recipient='Unresolved',evidence=from_crate and 'Armoury Crate' or 'live treasure pool'}
-  a.drops[#a.drops+1]=d;M.pool[slot]={record=d,raw=s};return true
+  local d={item=item,qty=qty,at=now,recipient='Unresolved',evidence=from_crate and 'Armoury Crate' or from_mob and 'Battlefield enemy' or 'live treasure pool'}
+  a.drops[#a.drops+1]=d;M.pool[slot]={record=d,raw=s,owner=ctx.owner,zone=ctx.zone};return true
  end
  local judge=s:byte(22);if judge<1 or judge>3 then return false end
- local p=M.pool[slot];if not p or M.seen[s] then return false end
+ local p=M.pool[slot];if not p or p.owner~=ctx.owner or p.zone~=ctx.zone or M.seen[s] then return false end
  local d=p.record;if now<d.at or now-d.at>300 then M.pool[slot]=nil;return false end
  -- Phoenix trophy resolution: LootPoint encodes -1 for a failed grant.
  -- The empty-recipient emitter uses WinError (2); retain enum 3 as a
@@ -410,20 +403,13 @@ function M.context(core,settings,mode)
   pcall(function()
    local mm=core:GetMemoryManager();local p=mm:GetParty()
    local id,index=p:GetMemberServerId(0),p:GetMemberTargetIndex(0)
-   if type(index)=='number' and index>=1 and index<2048 and mm:GetEntity():GetServerId(index)==id then
+   if type(index)=='number' and index>=1 and index<=4095 and id and tostring(id)..':'..p:GetMemberName(0)==ctx.owner then
     ctx.self_id=id;ctx.self_index=index
    end
   end)
   return ctx
  end
  if mode=='scene' then return ctx end
- ctx.entity_name=function(index,id)
-  local ok,n=pcall(function()
-   local e=core:GetMemoryManager():GetEntity()
-   if e:GetServerId(index)==id then return e:GetName(index) end
-  end)
-  return ok and n or nil
- end
  if mode=='target' then return ctx end
  pcall(function()local p=core:GetMemoryManager():GetParty();for i=0,17 do local id=p:GetMemberServerId(i);local n=p:GetMemberName(i);if id and id>0 and type(n)=='string' and n~='' then ctx.names[id]=clean(n)end end end)
  return ctx
@@ -438,16 +424,17 @@ function M.by_fight(c)
   if type(r)=='table'and type(r.name)=='string'and r.name~=''then
    local name=r.name:lower();local row=by_name[name]
    if not row then
-    row={name=wins[name] and (wins[name].name or r.name) or r.name,win=0,loss=0,unknown=0,crate_units=0,items={}}
+    row={name=wins[name] and (wins[name].name or r.name) or r.name,win=0,loss=0,unknown=0,crate_units=0,mob_units=0,items={}}
     by_name[name]=row;rows[#rows+1]=row
    end
    local result=r.result=='win' and 'win' or r.result=='loss' and 'loss' or 'unknown'
    row[result]=row[result]+1
    if type(r.drops)=='table'then
     for _,d in ipairs(r.drops)do
-     if type(d)=='table'and d.evidence=='Armoury Crate'and type(d.item)=='number'and d.item>=1 and d.item<=65535 and d.item%1==0
+     if type(d)=='table'and (d.evidence=='Armoury Crate' or d.evidence=='Battlefield enemy')and type(d.item)=='number'and d.item>=1 and d.item<=65535 and d.item%1==0
       and type(d.qty)=='number'and d.qty>=1 and d.qty<=255 and d.qty%1==0 then
-      row.crate_units=row.crate_units+d.qty;row.items[d.item]=(row.items[d.item] or 0)+d.qty
+      if d.evidence=='Armoury Crate' then row.crate_units=row.crate_units+d.qty else row.mob_units=row.mob_units+d.qty end
+      row.items[d.item]=(row.items[d.item] or 0)+d.qty
      end
     end
    end
@@ -464,11 +451,14 @@ function M.lines(c,item_name)
  if h.active then lines[#lines+1]='ACTIVE: '..h.active.name..(M.live==h.active.id and ' (capture armed; same zone only)' or ' (capture paused; /pq bcnm resume)')end
  local function show(r)
   local result=r.result
-  if r==h.active and r.win_observed_at then result='win observed; awaiting finish'
-  elseif r==h.active and r.loss_observed_at then result='loss observed; awaiting finish'
+  if r==h.active and (r.win_observed_at or r.source=='observed entry' and r.crate_opened_at) then result='win confirmed; settling loot'
+  elseif r==h.active and r.loss_observed_at then result='loss confirmed; saving'
   elseif r.result_source=='victory exit' then result='win (observed victory exit)'
+  elseif r.result_source=='verified battlefield crate' then result='win (confirmed crate opening)'
   elseif r.result_source=='loss receipt and exit' then result='loss (observed exit and loss message)' end
-  if r.result_source=='party wipe cleanup' then result='loss (observed party wipe and ejection notice)' end
+  if r.result_source=='party wipe cleanup' then result='loss (party wipe)' end
+  if r.result_source=='time limit expired' then result='loss (time expired)' end
+  if r.source=='observed victory only' then result='win (entry not seen)' end
   local used=r.orb_used or (r.star_orb_used and 'Star Orb')
   if used then result=result..' | own '..used..' used' end
   lines[#lines+1]=string.format('#%d %s | %s | %s',r.id,r.name,result,os.date('%Y-%m-%d %H:%M',r.started))
@@ -487,37 +477,32 @@ function M.draw(imgui,c,item_name,ctx,save)
  if imgui.Begin('BCNM Run Ledger',M.open)then
   local function action(args)local lines,changed=M.command(c,args,ctx,os.time());M.notice=table.concat(lines,' ');if changed then save()end end
   local h=M.ensure(c)
-  imgui.TextWrapped('Automatic recording is on for recognized fights. Just enter and play.')
+  imgui.TextWrapped(('Automatic recording is on for %d Phoenix orb fights. Just enter and play.'):format(#D.fights))
   if M.notice then imgui.TextWrapped(M.notice)end
   imgui.Separator()
   imgui.TextWrapped('Results by BCNM')
   local rows=M.by_fight(c)
   if #rows==0 then imgui.TextWrapped('No completed runs recorded yet.')end
   for _,r in ipairs(rows)do
-   imgui.TextWrapped(string.format('%s: %d wins | %d losses | %d unknown | %d crate items',r.name,r.win,r.loss,r.unknown,r.crate_units))
+   imgui.TextWrapped(string.format('%s: %d wins | %d losses | %d unknown | %d items',r.name,r.win,r.loss,r.unknown,r.crate_units+r.mob_units))
   end
-  if imgui.CollapsingHeader('Crate loot by fight##bcnm_loot')then
+  if imgui.CollapsingHeader('Loot by fight##bcnm_loot')then
    local any=false
    for _,r in ipairs(rows)do
-    if r.crate_units>0 and imgui.CollapsingHeader(r.name..'##bcnm_loot_fight')then
+    if r.crate_units+r.mob_units>0 and imgui.CollapsingHeader(r.name..'##bcnm_loot_fight')then
      local ids={};for id in pairs(r.items)do ids[#ids+1]=id end;table.sort(ids)
      for _,id in ipairs(ids)do imgui.TextWrapped((item_name and item_name(id) or ('Item '..id))..' x'..r.items[id])end
     end
-    if r.crate_units>0 then any=true end
+    if r.crate_units+r.mob_units>0 then any=true end
    end
-   if not any then imgui.TextWrapped('No verified crate items on completed runs yet.')end
+   if not any then imgui.TextWrapped('No verified battlefield loot on completed runs yet.')end
    imgui.TextWrapped('Final recipients appear in the individual run when their awards were observed.')
   end
   require('bcnm_fight_guides').draw(imgui,M.fight_supported)
   if h.active and not current(c,ctx,os.time())then imgui.TextWrapped('Recording paused. See Manual fallback if you need to close this run.')end
   if imgui.CollapsingHeader('Manual fallback##bcnm_manual')then
    imgui.TextWrapped('Only for missed entries or results. Normal runs do not need these controls.')
-   if not h.active then
-    if ctx and imgui.Button('Start Under Observation')then action({'bcnm','start','uo'})end
-    if ctx then
-     imgui.SameLine();if imgui.Button("Start The Worm's Turn")then action({'bcnm','start',"The Worm's Turn"})end
-    end
-   else
+   if h.active then
     local a=h.active
     if (a.win_observed_at or a.loss_observed_at) and imgui.Button(a.win_observed_at and 'Finish: Observed Win' or 'Finish: Observed Loss')then
      action({'bcnm','finish','observed'})

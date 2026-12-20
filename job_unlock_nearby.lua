@@ -71,26 +71,33 @@ local function zone_scope(c,from,to)
  local wide=c.travel and type(c.travel.region)=='table' and c.travel.region[1]==true
  if wide and R.city_by_zone[from] and R.city_by_zone[from]==R.city_by_zone[to]then return 1,'SAME CITY' end
 end
-function M.evaluate(ctx,id,include_dismissed)
- local v=live(ctx);local j=by_id[id];if not v or not j or not Availability.job(id) then return end
+-- One verified character snapshot for a synchronous read-only list build.
+-- Click handlers enter through M.evaluate again and always re-read identity.
+local function evaluate(ctx,v,id,include_dismissed,statuses)
+ local j=by_id[id];if not v or not j or not Availability.job(id) then return end
  local c,s=ctx.config,ctx.state
  if disabled(c)then return end
  local store=saved(c,v.owner)
  if not include_dismissed and store and store[tostring(id)]==true then return end
  local note=type(c.job_notes)=='table' and c.job_notes[tostring(id)]
  if type(note)=='table' and note.unlocked==true or v.main_job==id then return end
- local final=Steps.status(c,s,j.final_key)
+ local function status(key)
+  local q=statuses[key]
+  if not q then q=Steps.status(c,s,key);statuses[key]=q end
+  return q
+ end
+ local final=status(j.final_key)
  if final.completed or flag(s,'completed',j.final_key,false)==true then return end
  local key,st,index
  -- Preserve an actual in-progress quest even if an earlier journal section is
  -- loading. Never infer acceptance from manually checked preparatory steps.
  for i=#j.keys,1,-1 do
-  local k=j.keys[i];local q=Steps.status(c,s,k)
+  local k=j.keys[i];local q=status(k)
   if not q.completed and flag(s,'active',k,true)==true then key,st,index=k,q,i;break end
  end
  if not key then
   for i,k in ipairs(j.keys)do
-   local q=Steps.status(c,s,k)
+   local q=status(k)
    if not q.completed then key,st,index=k,q,i;break end
   end
  end
@@ -142,9 +149,14 @@ function M.evaluate(ctx,id,include_dismissed)
  end
  return row
 end
+function M.evaluate(ctx,id,include_dismissed)
+ return evaluate(ctx,live(ctx),id,include_dismissed,{})
+end
 function M.rows(ctx,include_dismissed)
- local out={}
- for _,j in ipairs(Jobs.rows)do if not j.base then local row=M.evaluate(ctx,j.id,include_dismissed);if row then out[#out+1]=row end end end
+ local out={};local v=live(ctx)
+ if not v then return out end
+ local statuses={}
+ for _,j in ipairs(Jobs.rows)do if not j.base then local row=evaluate(ctx,v,j.id,include_dismissed,statuses);if row then out[#out+1]=row end end end
  table.sort(out,function(a,b)if a.scope~=b.scope then return a.scope<b.scope end;if (a.mode=='active')~=(b.mode=='active')then return a.mode=='active'end;return a.job_id<b.job_id end)
  return out
 end

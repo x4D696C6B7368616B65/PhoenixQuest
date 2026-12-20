@@ -85,7 +85,8 @@ function M.draw(imgui,ctx)
         local e=rows[i];local r,s=e.item,e.status
         local luxury=r.luxury or r.priority=='luxury'
         local color=s.complete and c.green or luxury and c.amber or c.text
-        local tag=r.kind=='gear' and G.priority_label(r) or r.priority=='key' and 'KEY UPGRADE' or 'OPTIONAL'
+        local tag=r.priority=='key' and 'KEY UPGRADE' or 'OPTIONAL'
+        if r.kind=='gear' and r.priority~='luxury' then tag=G.labels[r.priority] or r.priority end
         if r.kind=='pup' and r.budget_tier then tag=r.budget_tier=='luxury' and 'OPTIONAL' or r.budget_tier:upper() end
         if r.kind=='blue' then
             local tier=r.blu_tier or (r.priority=='key' and 'essential' or 'optional')
@@ -94,7 +95,9 @@ function M.draw(imgui,ctx)
         elseif luxury and r.kind~='gear' then tag=tag..' | LUXURY' end
         local label=(r.kind=='pup' and r.method=='attachment' and '' or ('Lv '..(e.level or '?')..'  '))..r.name
         imgui.PushStyleColor(0,color)
-        local expanded=imgui.CollapsingHeader((s.complete and '[DONE] ' or s.skipped and '[SKIP] ' or s.tracked and '[PIN] ' or '')..label..'##progression_'..r.id)
+        local status=s.complete and '[DONE] ' or s.skipped and '[SKIP] ' or s.tracked and '[PIN] ' or ''
+        local acquisition=r.kind=='gear' and luxury and '[LUXURY] ' or ''
+        local expanded=imgui.CollapsingHeader(status..acquisition..label..'##progression_'..r.id)
         imgui.PopStyleColor()
         text(imgui,luxury and c.amber or c.muted,r.role..' | '..tag..(e.upcoming and ' | UPCOMING' or ''))
         if expanded or M.focus==r.id then

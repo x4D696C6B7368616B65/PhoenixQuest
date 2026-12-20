@@ -1,5 +1,6 @@
 -- Reusable manual walkthrough panel. Never sends input or writes game state.
 local Steps=require('quest_steps')
+local Availability=require('phoenix_availability')
 local Detection=require('step_detection')
 local WaitUI=require('wait_timers_ui')
 local Assist=require('quest_assist')
@@ -119,6 +120,11 @@ local function step_text(imgui,ctx,key,guide,step,surface,requirements_shown)
     if location then wrapped(imgui,accent,location) end
     if step.hint then wrapped(imgui,amber,Presentation.text(step.hint)) end
     if step.text then imgui.TextWrapped(requirements_shown and Presentation.action(step.text) or Presentation.text(step.text)) end
+    if key=='88:28' and step.id=='kills' and surface~='helper' and surface~='helper_list' and not require('quest_assist').helping(ctx.config,key) then
+        local tally=require('chaosbringer_progress')
+        wrapped(imgui,accent,tally.line(ctx.config,ctx.state))
+        wrapped(imgui,muted,'Earlier or missed kills? Use /pq chaosbringer set <0-100>. This only changes the local tally.')
+    end
     if step.complete_when then wrapped(imgui,muted,'Mark done when: '..Presentation.text(step.complete_when)) end
     -- Current-step hazards remain visible, including typed immediate fights.
     warnings(imgui,step.warnings)
@@ -146,7 +152,15 @@ local function step_text(imgui,ctx,key,guide,step,surface,requirements_shown)
     Notes.group(imgui,ctx,'quest:'..key..':'..surface..':step:'..step.id..':reference','Step reference',references,muted)
 end
 function M.reset() M.pending_reset=nil;M.views=setmetatable({},{__mode='k'});Notes.reset() end
+local function later_reference(imgui,ctx,key,s)
+    if not Availability.later_gobbiebag(key) then return false end
+    s=s or Steps.status(ctx.config,ctx.state,key)
+    wrapped(imgui,amber,'Later era: Wings of the Goddess. Current Phoenix Inventory limit: 60.')
+    wrapped(imgui,muted,'Reference only | '..s.label..' | '..s.done..'/'..s.total..' Steps Checked')
+    return true
+end
 function M.preview(imgui,ctx,key)
+    if later_reference(imgui,ctx,key) then return end
     local guide=require('quest_checklist_view').supported(key) and Assist.view(ctx.config,ctx.state,key).guide or Steps.guides[key]
     wrapped(imgui,muted,'Quest preview | Reviewing does not accept the invitation or check any steps.')
     if not guide then
@@ -163,6 +177,7 @@ function M.preview(imgui,ctx,key)
     end
 end
 function M.summary(imgui,ctx,key)
+    if later_reference(imgui,ctx,key) then return end
     local s=Assist.view(ctx.config,ctx.state,key)
     if ctx.config.ui.compact and ctx.config.ui.compact[1] then ShareUI.actions(imgui,ctx,key,'summary_')end
     if s.helping then
@@ -185,6 +200,7 @@ function M.summary(imgui,ctx,key)
             wrapped(imgui,amber,(belly and 'First-time step: ' or 'Next: ')..s.next_step.title..(s.next_step.zone and (' | '..s.next_step.zone) or ''))
             local target=Steps.location(s.next_step);if target then wrapped(imgui,accent,target) end
             if s.next_step.hint then wrapped(imgui,amber,s.next_step.hint) end
+            if key=='88:28' and s.next_step.id=='kills' then wrapped(imgui,accent,require('chaosbringer_progress').line(ctx.config,ctx.state)) end
         elseif s.reward_tail and s.reward_tail.active then wrapped(imgui,amber,s.reward_tail.note)
         elseif not s.completed then wrapped(imgui,amber,'Steps checked. Confirm the quest outcome before marking complete.') end
         guide_notes(imgui,ctx,key,s.guide,'summary')
@@ -455,6 +471,12 @@ function M.draw(imgui,ctx,key,options)
     Theme.select(ctx.config);options=options or {}
     local view=M.state(ctx.config,key)
     local s=Steps.status(ctx.config,ctx.state,key)
+    if later_reference(imgui,ctx,key,s) then
+        if ctx.config.goals and ctx.config.goals[key] and button(imgui,'Unpin','quest_pin_'..key) then
+            ctx.config.goals[key]=nil;ctx.save()
+        end
+        return
+    end
     local belly=BellyRepeat.view(ctx.config,ctx.state,key)
     -- Compact primary actions. All destructive/progress corrections remain in Options.
     local action=action_row(imgui)
@@ -564,7 +586,9 @@ function M.draw(imgui,ctx,key,options)
         section(imgui,(belly and 'First-time step ' or 'Next step ')..s.next_index..' of '..s.total..': '..s.next_step.title)
         step_text(imgui,ctx,key,guide,s.next_step,'overview',true)
     elseif s.reward_tail and s.reward_tail.active then wrapped(imgui,amber,s.reward_tail.note)
-    elseif s.completed then wrapped(imgui,green,'Quest complete. Use Steps to review the route.')
+    elseif s.completed then
+        local result=key=='104:75' and 'Quest complete. 60 is the current Phoenix Inventory limit.' or 'Quest complete. Use Steps to review the route.'
+        wrapped(imgui,green,result)
     else wrapped(imgui,amber,'All mapped steps checked. Confirm the quest outcome before marking complete in Options.') end
     section(imgui,belly and 'First-time checklist requirements' or 'Before you go')
     if options.requirements then options.requirements() end

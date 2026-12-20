@@ -3,6 +3,7 @@
 local I=require('inventory')
 local Alt=require('alt_inventory')
 local Q=require('quest_items')
+local Availability=require('phoenix_availability')
 local Steps=require('quest_steps')
 local Journal=require('journal')
 local RF=require('recipe_filter')
@@ -94,6 +95,9 @@ end
 local function add_pin(plan,s,pin,requirements,invalid,by_item)
     plan.pins[#plan.pins+1]=pin
     pin.requirements=requirements
+    if pin.kind=='quest' and Availability.later_gobbiebag(pin.key) then
+        pin.included=false;pin.reason='Later era: Wings of the Goddess';plan.excluded_count=plan.excluded_count+1;return
+    end
     if pin.mode=='any' then
         local selected=tonumber(s.alternatives[pin.key])
         for _,req in ipairs(requirements) do if req.id==selected then pin.alternative=selected end end

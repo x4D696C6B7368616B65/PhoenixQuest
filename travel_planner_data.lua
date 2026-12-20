@@ -26,4 +26,20 @@ for _,pair in ipairs({{107,191},{191,107}})do
   source='Phoenix21dff3a data/zones/{south_gustaberg,dangruf_wadi}/zone.yaml reciprocal zonelines; Dangruf Zone.lua normal entry',
   caution='Use the South Gustaberg entrance on foot. Estimates cover zone arrival, not geysers, northern ledges or interior objectives.'}
 end
+-- Phoenix Wiki confirms both Kuftal exits. These are zone-level walking links,
+-- not outpost authorization or an assurance of a safe route through the cave.
+D.nodes[174]={id=174,name='Kuftal Tunnel',city=false,outdoor=false}
+do
+    local source='Phoenix Wiki | Kuftal Tunnel: https://wiki.phoenix-xi.com/Kuftal_Tunnel'
+    local cave='Follow the correct exit through Kuftal Tunnel. Bring Sneak and Invisible as needed; high-level aggro can add time.'
+    for _,edge in ipairs({
+        {a=125,b=174,low=180,high=480,ride=false,caution='Head to the Kuftal Tunnel entrance in Western Altepa Desert.'},
+        {a=174,b=125,low=300,high=720,ride=false,caution=cave},
+        {a=174,b=113,low=300,high=720,ride=false,caution=cave},
+        {a=113,b=174,low=180,high=480,ride=false,caution='Follow the exit to Kuftal Tunnel.'},
+    }) do
+        edge.id='road-'..edge.a..'-'..edge.b;edge.source=source
+        D.roads[#D.roads+1]=edge
+    end
+end
 return D

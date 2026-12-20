@@ -62,6 +62,12 @@ function M.parse_history(e)
  end
  return flags,u16(s,2)
 end
+-- Keep per-packet continuity for an unconsumed login receipt. Outside
+-- that window, only the three history-related packets need a live sample;
+-- the original once-per-second identity/expiry poll is unchanged.
+function M.wants(e)
+ return e.id==0x008 or e.id==0x00A or e.id==0x00B or (M.session~=nil and not M.session.consumed)
+end
 function M.incoming(c,e,ctx,now)
  local valid=M.poll(c,ctx,now)
  local r=Packet.read(e)

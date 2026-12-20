@@ -42,7 +42,7 @@ local function packet(e,size,min)
     return s
 end
 local function entity(id,index,zone)return id>=16777216 and math.floor(id/4096)%4096==zone and id%4096==index end
-local function allied(ctx,id,own)return id==own or ctx.players and ctx.players[id]==true end
+local function allied(ctx,id,own)return require('nm_observer').allied(ctx,id,own)end
 local function bit(n,b)return math.floor(n/b)%2==1 end
 local function duplicate(h,s,id,now)
     local digest=require('sha256')(s);local last=h.recent[digest];local killed=h.last_ids[tostring(id)]

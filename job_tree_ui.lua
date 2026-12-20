@@ -38,9 +38,6 @@ local function scale(i,step)
     return math.max(zooms[step],(4*(Menu.font(i)+2)+8)/(G.card_height-54))
 end
 
-local names={}
-for j,group in ipairs(G.groups)do names[j]=group.name end
-local builds_combo=table.concat(names,'\0')..'\0\0'
 local function owner(c)return type(c.mog_rank)=='table' and c.mog_rank.owner or nil end
 local function rgba(c,a)
     return math.floor(c[1]*255)+math.floor(c[2]*255)*256+math.floor(c[3]*255)*65536+math.floor((a or 1)*255)*16777216
@@ -195,8 +192,9 @@ local function orb(i,d,n,m,g,nx,ny,nw,nh,z,X,Y,name,meta,progress,selected)
 end
 local function job(state,j)
     state.job=j;state.view=j=='BLU' and 2 or 1
-    state.group=G.start_build();state.example=1
+    state.atlas_jump=2;state.atlas_route=nil;state.atlas_focus=nil;state.atlas_last=nil
     state.focus=nil;state.focus_target=nil;state.band=nil;state.jump='initial';state.axis_reset=true
+    state.ws_mode=1;state.ws_weapon=nil;state.ws_selected=nil;state.ws_scroll=true
 end
 local function view(state,n)
     if state.view~=n then state.view=n;state.focus=nil;state.focus_target=nil;state.jump='initial';state.axis_reset=true end
@@ -204,10 +202,15 @@ end
 local function jump_to(state,band)
     state.band=band;state.focus_target=nil;state.jump=band;state.axis_reset=true
 end
-local function route(state,r)
-    if not r then return end
-    state.view=2;state.group=r.group;state.example=r.example
-    state.focus='result';state.focus_target=nil;state.jump='initial';state.axis_reset=true
+local function route(state,category,spell_id)
+    local atlas=require('job_tree_trait_atlas').catalog()
+    local link=spell_id and atlas.by_spell[spell_id]
+    local section=link and link.section or atlas.by_cat[category]
+    if not section then return end
+    view(state,2)
+    state.atlas_jump=section.category
+    state.atlas_route=link and link.route.id
+    state.atlas_focus=state.atlas_route
 end
 function M.open(c,j)
     if j and not Tree.is_job(j) then return false end
@@ -222,33 +225,17 @@ function M.close()M.visible[1]=false;M.state=nil end
 
 local function toolbar(i,ctx,m)
     local c=Theme.colors
-    if m.job=='BLU' then
-        local picked=Cards.controls(i,ctx,{'Level map','Trait builds','Equipped'},m.view,'job_graph_view')
-        if picked then view(m,picked) end
-    end
+    local blue=m.job=='BLU'
+    local names=blue and {'Level map','Trait builds','Equipped','Weapon skills'} or {'Level map','Weapon skills'}
+    local active=blue and m.view or (m.view==4 and 2 or 1)
+    local picked=Cards.controls(i,ctx,names,active,'job_graph_view')
+    if picked then view(m,(not blue and picked==2) and 4 or picked) end
+    if m.view==4 then return 'weapons' end
     if m.view==3 then return 'equipped' end
-    local g=m.view==2 and G.build(m.group,m.example) or G.overview(m.job)
-    if m.view==1 then
-        local picked=Cards.controls(i,ctx,levels,m.band,'job_graph_bands')
-        if picked then jump_to(m,picked) end
-    else
-        local pick={m.group-1}
-        local w=Menu.region(i,400,300)
-        if i.SetNextItemWidth then i.SetNextItemWidth(math.min(270,math.max(130,w*.53))) end
-        if i.Combo('##job_graph_trait',pick,builds_combo) and G.groups[pick[1]+1] then
-            m.group=pick[1]+1;m.example=1;m.focus=nil;m.jump='initial';m.axis_reset=true
-        end
-        local group=G.groups[m.group]
-        if #group.combos>1 then
-            if w>=364 then i.SameLine() end
-            local p=i.SmallButton('<##job_graph_previous_set')
-            i.SameLine();local n=i.SmallButton('>##job_graph_next_set')
-            i.SameLine();Help.literal(i,('%d / %d sets'):format(m.example,#group.combos),false)
-            local example=math.max(1,math.min(#group.combos,m.example+(p and -1 or n and 1 or 0)))
-            if example~=m.example then m.example=example;m.focus=nil;m.jump='initial';m.axis_reset=true end
-        end
-        g=G.build(m.group,m.example)
-    end
+    if m.view==2 then return 'traits' end
+    local g=G.overview(m.job)
+    local picked=Cards.controls(i,ctx,levels,m.band,'job_graph_bands')
+    if picked then jump_to(m,picked) end
     local smaller=i.SmallButton('-##job_graph_zoom_out')
     i.SameLine();local bigger=i.SmallButton('+##job_graph_zoom_in')
     i.SameLine()
@@ -269,7 +256,7 @@ local function toolbar(i,ctx,m)
     end
     local w=Menu.region(i,400,300)
     if w>=485 then i.SameLine() end
-    text(i,c.muted,m.view==2 and 'Gold paths are examples. Mint means this combo is set.' or 'A dim check means learned before this job can cast it.')
+    text(i,c.muted,'A dim check means learned before this job can cast it.')
     return g
 end
 
@@ -503,15 +490,21 @@ local function inspector(i,ctx,m,s,g,n)
         else used=needed end
         return i.SmallButton(name..'##'..id)
     end
+    if s.job=='THF' and (name=='Sneak Attack' or name=='Trick Attack' or name=='Assassin') and
+        button('See weapon skill combos','job_graph_ws_combo')then
+        view(m,4);m.ws_mode=1;m.ws_scroll=true
+    end
     if r.spell and r.spell.kind=='blue' then
         if m.view==1 then
-            local link=G.spell_route(r.key)
-            if link and button('Trait sets','job_graph_node_combo')then route(m,link)end
+            local atlas=require('job_tree_trait_atlas').catalog()
+            if atlas.by_spell[r.spell.spell_id] and button('Trait tree','job_graph_node_combo')then
+                route(m,nil,r.spell.spell_id)
+            end
         elseif button('Find on level map','job_graph_node_map')then
             view(m,1);m.focus=r.key;jump_to(m,Tree.band(r.level));m.focus_target=r.key
         end
-    elseif r.combo and button('Spell sets','job_graph_node_combos')then
-        route(m,G.trait_route(tonumber(r.key:match('^combo:(%d+)$'))))
+    elseif r.combo and button('Trait tree','job_graph_node_combos')then
+        route(m,tonumber(r.key:match('^combo:(%d+)$')))
     end
     if r.spell and not r.merit then
         local config=ctx.config.progression
@@ -627,7 +620,9 @@ function M.draw(i,ctx)
             ctx.open_quest(data.quest)
         end
         local g=toolbar(i,ctx,m)
-        if g=='equipped' then equipped_panel(i,ctx,m,s)
+        if g=='weapons' then require('job_tree_ws_ui').draw(i,ctx,m,s)
+        elseif g=='equipped' then equipped_panel(i,ctx,m,s)
+        elseif g=='traits' then require('job_tree_trait_atlas_ui').draw(i,ctx,m,s)
         elseif g then
             local w,h=Menu.region(i,400,350)
             local dock=m.focus and g.by_id[m.focus]

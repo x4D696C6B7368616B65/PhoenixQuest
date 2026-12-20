@@ -417,7 +417,13 @@ for group,n in pairs(nation_info) do
   rs('consul1','First city: speak to '..con,z,'Visit your nation\'s consulate and accept the first destination assignment. Speak again if the briefing has not advanced.')
   if first[1]=='sandoria' then
    rs('halver','Speak to Halver',"Chateau d'Oraguille",'Receive the Warchief assignment.')
-   rs('warchief','Defeat Warchief Vatgit','Ghelsba Outpost','Defeat the named Orc at the top of the outpost, then report to '..(group=='windurst' and 'Kasaroro' or 'Helaku')..' in Northern San d\'Oria.')
+   if group=='windurst' then
+    rs('warchief','Defeat Warchief Vatgit','Ghelsba Outpost (H-7)','Defeat Warchief Vatgit at the top of the outpost.')
+    rs('kasaroro_report','Report to Kasaroro',"Northern San d'Oria (H-9)",'Return to the Windurst consulate back room and finish Kasaroro’s report scene before leaving for Bastok. Then speak to Patt-Pott in Metalworks.')
+    steps[#steps].no_rank_xp=true -- Split out a direction; keep the route's existing XP budget.
+   else
+    rs('warchief','Defeat Warchief Vatgit','Ghelsba Outpost','Defeat the named Orc at the top of the outpost, then report to '..(group=='windurst' and 'Kasaroro' or 'Helaku')..' in Northern San d\'Oria.')
+   end
   elseif first[1]=='bastok' then
    rs('mining_brief','Speak to Pius, then Grohm','Metalworks','Receive the mining assignment and pickaxes; keep Inventory space for the tools and gravel.')
    rs('sand','Refine Mine Gravel into Mythril Sand','Palborough Mines','Trade a Pickaxe to the Mythril Seam for Mine Gravel. Trade gravel to the Refiner Lid, operate the upper lever, then use the lower lever to collect Mythril Sand. Trade one Mythril Sand to '..con..' back in Metalworks.','Refinery floor/grid navigation still needs a field check.')

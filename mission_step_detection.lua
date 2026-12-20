@@ -83,6 +83,7 @@ M.rules['windurst-5-second-bastok-consul-prior']={key='windurst:5',route='sandor
 M.rules['windurst-5-second-bastok-conversations-prior']={key='windurst:5',route='sandoria_first',steps={'sandoria_first_consul2','sandoria_first_battle_brief'},reason='Patt-Pott’s exact second-city return offer confirms the earlier consul acceptance and finished Pius and Grohm briefings, only with the matching selected route and raw mission. It does not mark a battle, the offered report, first-leg actions or route completion.'}
 M.rules['windurst-5-bastok-first-conversations-prior']={key='windurst:5',route='bastok_first',steps={'bastok_first_consul1','bastok_first_mining_brief'},reason='Grohm’s exact Bastok-first reminder confirms the earlier Patt-Pott assignment, Pius and Grohm briefings and successful Pickaxe grant, only with the matching selected route and raw mission. It does not prove current tool possession, mining, refining, Mythril Sand delivery or route completion.'}
 M.rules['windurst-5-sandoria-first-conversations-prior']={key='windurst:5',route='sandoria_first',steps={'sandoria_first_consul1','sandoria_first_halver'},reason='Kasaroro’s exact Sandy-first reminder confirms the finished Heruze-Moruze then Kasaroro conversations and Halver briefing, only with the matching selected route and raw mission. It does not choose a route or prove Warchief Vatgit, a battlefield, route completion or the current reminder as a completed step.'}
+M.rules['windurst-5-bastok-leg-kasaroro-prior']={key='windurst:5',route='sandoria_first',steps={'sandoria_first_kasaroro_report'},reason='Your current Bastok second-leg journal confirms the required earlier report to Kasaroro. This is prior progress, not a scene observed now.'}
 M.rules['sandoria-12-letter-prior']={key='sandoria:12',steps={'accept','letter'},reason='Nelcabrit’s exact current Appointment to Jeuno embassy offer confirms the earlier acceptance, Halver audience briefing and finished Great Hall letter scene. It does not finish this embassy conversation or claim a new letter grant now.'}
 M.rules['sandoria-12-letter-embassy-prior']={key='sandoria:12',steps={'accept','letter','embassy'},reason='Nelcabrit’s exact current-mission reminder confirms the earlier Halver and Great Hall scenes and completed embassy briefing. It does not prove current letter possession, key access or rescue.'}
 M.rules['sandoria-12-letter-rescue-prior']={key='sandoria:12',steps={'accept','letter','embassy','key','rescue'},reason='Nelcabrit’s exact current-mission rescue-return conversation confirms the earlier Halver and Great Hall letter scenes, embassy briefing and completed rescue through prior valid own key access. It does not prove current item possession, personal climbing or farming, or complete the final report.'}
@@ -248,7 +249,7 @@ M.rules['cop-218-invitation-journal']={key='cop:138',steps={'lufaise','safehold'
 -- personal lamp solving are intentionally not inferred from completion.
 M.rules['cop-228-lost-city-journal']={key='cop:218',steps={'elder','sewer'},
     reason='The fresh server journal has reached Distant Beliefs after the elder briefing and Sewer Entrance scene finished.'}
-M.rules['cop-238-distant-beliefs-journal']={key='cop:228',steps={'minotaur','ladder','report'},
+M.rules['cop-238-distant-beliefs-journal']={key='cop:228',steps={'minotaur','ladder','ornate','report'},
     reason='The fresh server journal has reached An Eternal Melody. The final Justinius scene requires the Minotaur, mission ladder and Ornate Gate scenes. This does not prove optional briefing, personally solving lamps, key consumption or a particular route.'}
 M.rules['cop-248-eternal-melody-journal']={key='cop:238',steps={'walnut','gate','bridge'},
     reason='The fresh server journal has reached Ancient Vows after the Walnut Door, eastern Dilapidated Gate and Safehold approach scenes. This confirms the historical amulet award, not current possession.'}
@@ -1178,8 +1179,45 @@ local function city_checkpoint_history(c,state,core,context,now,campaign,nation,
     end
     return changed
 end
+-- Phoenix 197a6cf: Kasaroro 550 finishes Sandy and sets base mission status 6.
+-- Patt-Pott 256 requires status 6 and alone opens Windurst raw mission 9.
+-- Base raw 5 is ambiguous. An offered scene is not a finished report.
+local function windy_bastok_leg_history(c,state,core,context,now)
+    local key,id='windurst:5','sandoria_first_kasaroro_report'
+    local m=type(state)=='table' and state.missions
+    local cur=type(m)=='table' and m.current
+    if type(cur)~='table' or m.nation~=2 or cur.windurst~=9 or cur.bastok~=nil or cur.sandoria~=nil
+        or not integer(now,0,4102444800) or type(context)~='table' or not valid_owner(context.owner) then return false end
+    local seen,saved=m.seen,m.saved
+    local gen=type(seen)=='table' and seen[65535]
+    if not integer(gen,1,2147483647) or type(saved)~='table' or saved.windurst then return false end
+    local owner,zone=context.owner,context.zone
+    local q=c.mission_step_detection
+    local records=c.mission_steps
+    local record=type(records)=='table' and records[key]
+    local completed=m.completed
+    local bits=type(completed)=='table' and completed.windurst
+    -- A contradictory active/completed journal is not a route receipt.
+    if bits~=nil and (type(bits)~='string' or #bits~=8 or math.floor(bits:byte(1)/32)%2==1) then return false end
+    local function eligible()
+        return state.owner==owner and state.bound_config==c and context.owner==owner and context.zone==zone
+            and state.missions==m and m.nation==2 and m.current==cur and cur.windurst==9
+            and cur.bastok==nil and cur.sandoria==nil and m.seen==seen and seen[65535]==gen
+            and m.saved==saved and not saved.windurst and m.completed==completed
+            and (type(completed)~='table' or completed.windurst==bits)
+            and c.mission_steps==records and type(record)=='table' and records[key]==record
+            and record.route=='sandoria_first' and not require('mission_assist').helping(c,key)
+            and c.mission_step_detection==q and owners[c]==owner and type(q)=='table' and q.owner==owner
+            and not overridden(c,key,id) and not observation(c,key,id)
+            and not (type(record.done)=='table' and record.done[id])
+            and require('step_detection').ensure(c).mode[1]~=0
+    end
+    if not eligible() or not ready_identity(core,context) or not eligible() then return false end
+    return observe(c,'windurst-5-bastok-leg-kasaroro-prior',owner,now)
+end
 function M.refresh(c,state,core,context,now)
-    local changed=zilart_opening_history(c,state,core,context,now)
+    local changed=windy_bastok_leg_history(c,state,core,context,now)
+    changed=zilart_opening_history(c,state,core,context,now) or changed
     changed=city_checkpoint_history(c,state,core,context,now,'windurst',2,windurst_mid_history) or changed
     changed=city_checkpoint_history(c,state,core,context,now,'sandoria',0,sandoria_late_history) or changed
     changed=city_checkpoint_history(c,state,core,context,now,'bastok',1,bastok_late_history) or changed

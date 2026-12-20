@@ -3,6 +3,7 @@ local imgui=require('imgui')
 local T=require('tracker')
 local Theme=require('theme')
 local Classic=require('classic_window')
+local XI=require('ffxi_window_skin')
 local Layout=require('tracker_layout')
 local Pages=require('tracker_pages')
 local Order=require('journal_order')
@@ -196,9 +197,11 @@ function M.draw(ctx)
     M.turn=nil
     if page.changed then M.scroll_pending=true end
     local shift=shift_down()
-    local skin=Classic.get(p)
+    local is_original=Classic.ensure(p,true)[1]==4
+    local art=is_original and XI.prepare(p,clock)
+    local skin=Classic.get(p,true)
     local scope=Theme.push(imgui,ctx.config,true,skin)
-    if not skin then imgui.PushStyleVar(4,0) end
+    if not skin then imgui.PushStyleVar(_G.ImGuiStyleVar_WindowBorderSize or 4,0) end
     local manual=p.manual_size[1]
     local width=manual and p.manual_width[1] or p.width[1]
     local sz=T.resize
@@ -215,7 +218,7 @@ function M.draw(ctx)
         p.positioned=true
         imgui.SetNextWindowPos({p.x[1],p.y[1]});M.apply_position=false
     end
-    local opacity=(skin or p.solid_background[1]) and 1 or p.opacity[1]
+    local opacity=art and 0 or ((skin or is_original or p.solid_background[1]) and 1 or p.opacity[1])
     imgui.SetNextWindowBgAlpha(opacity)
     -- Parent does not scroll; the cards pane handles overflow in either mode.
     local flags=8+16+32+256+4096+8192+65536+131072
@@ -228,8 +231,9 @@ function M.draw(ctx)
     if p.clickthrough[1] and not shift then flags=flags+512 end
     local visible=p.enabled[1]
     if imgui.Begin('MogJournal##phoenixquest_tracker',p.enabled,flags) then
-        Classic.draw(imgui,skin)
+        -- Submit the art after Shift-drag positions the panel, before any text.
         drag(ctx,p,shift)
+        if art then XI.draw(imgui,art) else Classic.draw(imgui,skin) end
         if native then
             local w,h=point(imgui.GetWindowSize)
             if w and h and w>0 and h>0 then
@@ -344,6 +348,8 @@ function M.draw(ctx)
             local grids=r.kind=='quest' or r.kind=='mission' or r.kind=='quest_share' or r.kind=='travel'
                 or r.kind=='quest_successor' or r.job_suggestion or r.kind=='seasonal'
             aligned(Theme.colors.text,r.objective,p,r.compact,grids)
+            local drk_tally=browse.chaosbringer_label(ctx.config,ctx.state,r)
+            if drk_tally then aligned(Theme.colors.accent,drk_tally,p,r.compact) end
             if r.compact then Help.tip(imgui,r.detail or r.objective) end
             -- NPC/destination is part of a quest instruction, so it stays
             -- visible even when optional locations or status detail are hidden.
@@ -453,9 +459,15 @@ function M.settings(ctx)
     if not expanded then return end
     local p=T.ensure(ctx.config)
     Help.fit(imgui,'MogJournal background')
-    if imgui.Combo('MogJournal background',Classic.ensure(p),Classic.menu) then ctx.save() end
-    Help.tip(imgui,'Choose a solid classic XI-style background just for MogJournal. Current restores your existing solid or see-through settings.')
-    if not Classic.get(p) then
+    local bg=Classic.ensure(p,true)
+    if imgui.Combo('MogJournal background',bg,Classic.journal_menu) then ctx.save() end
+    Help.tip(imgui,'Original FFXI uses the window art installed with the game. Current restores your existing solid or see-through settings.')
+    if bg[1]==4 then
+        if imgui.Combo('FFXI window type##mj_original',XI.ensure(p),XI.menu) then ctx.save() end
+        Help.tip(imgui,'Follow the in-game Config > Windows > Shared > Window Type setting, or pick a specific design.')
+        local status=XI.status()
+        if status then Help.literal(imgui,status,true) end
+    elseif not Classic.get(p,true) then
         if imgui.Checkbox('Solid MogJournal background',p.solid_background) then ctx.save() end
         Help.tip(imgui,'Make MogJournal fully opaque using the current theme color. Turning this off restores your previous opacity.')
         if not p.solid_background[1] then
@@ -473,7 +485,7 @@ function M.settings(ctx)
         {'Include tracked progress goals','jobs','Show pinned gear, spells, songs, BLU learning, PUP parts, job unlocks and fishing progress. Direct quest pins remain separate.'},
         {'Suggest progression milestones','progression_suggestions','Show concise upcoming support-job and expansion progression reminders. Open the guide to check requirements.'},
         {'Suggest nearby job unlocks','job_suggestions','Show local job-unlock starters from level 29 (future goal). Level 30 is the start threshold; already-active quests and saved guides continue after deleveling. Requirements still need confirmation.'},
-        {'Town reminder: Signet','signet_prep','Suggest Signet in supported city zones only when the current buff list confirms it is missing.'},
+        {'Town reminder: Signet','signet_prep','Suggest Signet in supported cities when missing or within 90 minutes of expiry. In other nations, points to your own consulate.'},
         {'Town reminder: Instant Warp','warp_prep','Check for an Instant Warp scroll in Inventory before leaving town. No party required. Dismiss hides both reminders for this town visit.'},
         {'Include travel objectives','travel','Show nearby travel unlocks and your travel pins. Reorder sections and entries below. Configure proximity and reminder limits in Tasks > Travel.'},
         {'Suggest eligible next quests','successors','Show reviewed successors only when your own fresh journal and current start requirements are known. Suggestions never accept, check or pin quests.'},

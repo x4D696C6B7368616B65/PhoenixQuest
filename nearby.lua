@@ -1,5 +1,6 @@
 -- Curated starter locations. Reference data, not PhoenixXI eligibility guarantees.
 local D=require('detector')
+local Availability=require('phoenix_availability')
 local Catalog=require('catalog')
 local M={}
 M.starts={
@@ -87,7 +88,7 @@ function M.rows(state,zone,definitions,query,hidden,include_city,config)
   end
   local repeatable=start.repeatable
   if repeatable==nil and def then repeatable=def.repeatable end
-  if in_scope(start,zone,include_city) and def and not (hidden and hidden(key)) then
+  if not Availability.later_gobbiebag(key) and in_scope(start,zone,include_city) and def and not (hidden and hidden(key)) then
    local active,done=D.flag(state,'active',def.port,def.id),D.flag(state,'completed',def.port,def.id)
    if (not start.after or (active==false and done==false)) and bastok_followup(config,state,start) and (done~=true or repeatable) and (active~=true or done==true) and
       (def.name..' '..start.npc..' '..start.area):lower():find(query,1,true) then

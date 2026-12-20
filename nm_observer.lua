@@ -29,21 +29,33 @@ local function duplicate(c,s,now)
     if n>=512 and oldest then recent[oldest]=nil end
     recent[digest]=now;return false
 end
-local function allied(ctx,id,own)return id==own or ctx.players and ctx.players[id]==true end
+local function load_players(ctx,core)
+    local players={}
+    local ok=pcall(function()
+        local party=core:GetMemoryManager():GetParty()
+        for i=0,17 do local id=party:GetMemberServerId(i);if type(id)=='number' and id>0 then players[id]=true end end
+    end)
+    ctx.players=ok and players or {}
+    ctx.read_players=nil
+end
+function M.allied(ctx,id,own)
+    if id==own then return true end
+    if type(id)~='number' or id<=0 then return false end
+    if ctx.read_players then load_players(ctx,ctx.read_players) end
+    return ctx.players and ctx.players[id]==true
+end
+local allied=M.allied
 local function entity(id,index,ctx)
     -- Entity IDs encode zone and index on the supported server.
     if math.floor(id/4096)%4096~=ctx.zone or id%4096~=index then return end
     return H.data.entities[id]
 end
 local function bit(n,b)return math.floor(n/b)%2==1 end
-function M.context(core,settings)
+function M.context(core,settings,lazy_players)
     local ctx=require('fame').context(core,settings);if not ctx then return end
-    ctx.players={}
-    local ok=pcall(function()
-        local party=core:GetMemoryManager():GetParty()
-        for i=0,17 do local id=party:GetMemberServerId(i);if type(id)=='number' and id>0 then ctx.players[id]=true end end
-    end)
-    if not ok then ctx.players={}end
+    -- Entity bursts normally have no allied claim to verify. Defer the
+    -- roster read within this event only, never reuse it on another packet.
+    if lazy_players then ctx.read_players=core else load_players(ctx,core) end
     return ctx
 end
 function M.refresh(c,ctx,counts,now)

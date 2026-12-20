@@ -1310,6 +1310,7 @@ function M.draw(ctx)
             if picked then M.item_return=nil;ItemUI.clear_history() end
             if picked==1 then M.item_mode='catalog'
             elseif picked then ctx.open_item_uses(picked-2) end
+            if imgui.Button('Suggestions##item_suggestions')then require('recommendation_notifications').open(ctx.config)end
         end
         -- Every task/mode keeps its own scroll position below navigation.
         local content_id='Content##phoenixquest_'..M.tab

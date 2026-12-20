@@ -9,14 +9,24 @@ add(118,{
 s('brief','Speak to Pherimociel',"Ru'Lude Gardens (G-6), palace Guard Post",'Visit Pherimociel at the palace Guard Post (G-6), Ru\'Lude Gardens, and receive the crag investigation.'),
 s('crag','Enter your first Promyvion','La Theine / Konschtat / Tahrongi','Use a Shattered Telepoint and continue through the Hall of Transference. Holla is at La Theine, Dem at Konschtat and Mea at Tahrongi.'),
 s('spire','Ascend to the spire','Promyvion-Holla / Dem / Mea','Defeat Memory Receptacles and use the resulting Memory Streams to climb toward the spire.','Correct streams, floor routes and preparation still need a field check.'),
-s('battle','Win your first Ancient Flames Beckon battle','Spire of Holla / Dem / Mea','Enter the battlefield at the spire and obtain that crag\'s Light. Era battlefield cap: 30. Any of the three can be first.')})
+s('battle','Win your first Ancient Flames Beckon battle','Spire of Holla / Dem / Mea','Enter the battlefield at the spire and obtain that crag\'s Light. Any of the three can be first.')})
 add(128,{
 s('holla','Obtain the Light of Holla','Spire of Holla','Clear Holla through the La Theine Shattered Telepoint. Ascend the Promyvion and win Ancient Flames Beckon, level cap 30. If Holla was your first clear, check this immediately.'),
 s('dem','Obtain the Light of Dem','Spire of Dem','Clear Dem through the Konschtat Shattered Telepoint. Ascend the Promyvion and win Ancient Flames Beckon, level cap 30. If Dem was your first clear, check this immediately.'),
 s('mea','Obtain the Light of Mea','Spire of Mea','Clear Mea through the Tahrongi Shattered Telepoint. Ascend the Promyvion and win Ancient Flames Beckon, level cap 30. If Mea was your first clear, check this immediately.'),
-s('arrival','Finish the third-clear arrival scene','Lufaise Meadows','The third different crag victory sends you to Lufaise. Finish the scene before heading for the safehold.')})
-add(138,{s('lufaise','View the Lufaise arrival scene','Lufaise Meadows','Finish the scene after obtaining all three crag lights.'),s('safehold','Enter Tavnazian Safehold','Tavnazian Safehold','Travel to the safehold and view its entry scene. Optional once An Invitation West is current: start Unforgiven at Elysia (G-10) for the Map of Tavnazia without leaving the safehold.')})
-add(218,{s('elder','Speak to Despachiaire','Tavnazian Safehold','Find the elder on the upper floor. Justinius and Liphatte provide related dialogue.'),s('sewer','Examine the Sewer Entrance','Tavnazian Safehold','Use the sewer entrance on the lower floor for the mission scene.')})
+s('arrival','Finish the third-clear arrival scene','Lufaise Meadows','Only your own third new Light sends you to Lufaise. Finish your arrival scene before heading to the Safehold. Helpers who already finished The Mothercrystals can take the Valkurm cave vortex (I-9) to Lufaise and meet you at the Safehold.')})
+add(138,{s('lufaise','View the Lufaise arrival scene','Lufaise Meadows','Finish the scene after obtaining all three crag lights.'),s('safehold','Enter Tavnazian Safehold','Tavnazian Safehold','After the Lufaise scene, head west to the Safehold entrance at F-10 and finish the entry scene. Optional once An Invitation West is current: start Unforgiven at Elysia (G-10) for the Map of Tavnazia without leaving the safehold.')})
+-- All three fights use the same entry rules; show them at first entry and on repeat objectives.
+do
+    local entry='Have someone who still needs that crag’s Light open the battlefield. Eligible helpers join that entry. Turn off party Level Sync; the battlefield has its own level 30 cap.'
+    for _,step in ipairs(G['cop:118'].steps) do
+        if step.id=='battle' then step.warning=entry end
+    end
+    for _,step in ipairs(G['cop:128'].steps) do
+        if step.id~='arrival' then step.warning=entry end
+    end
+end
+add(218,{s('elder','Speak to Despachiaire','Tavnazian Safehold','Go to the top floor through the Walnut Door (K-9) and finish Despachiaire’s scene at K-10. Justinius and Liphatte are optional for 2-2.'),s('sewer','Examine the Sewer Entrance','Tavnazian Safehold','After Despachiaire, examine the Sewer Entrance (I-7) on the lowest floor and finish the scene. This completes 2-2 and starts Distant Beliefs.')})
 add(228,{
 s('brief','Speak to Justinius and enter the aqueducts','Tavnazian Safehold / Phomiuna Aqueducts','Use the Sewer Entrance to travel into the aqueducts.'),
 s('minotaur','Defeat the Minotaur','Phomiuna Aqueducts','Reach and defeat the Minotaur near world x60,z304.','Doom preparation and the safe approach need an era check.'),
@@ -24,15 +34,17 @@ s('ladder','Reach the mission Wooden Ladder','Phomiuna Aqueducts','After the Min
 s('ornate','Solve the lamp passage and examine the Ornate Gate','Phomiuna Aqueducts','Continue to the Ornate Gate near world x-95,z60 on the upper level and view the scene.','Oil-lamp puzzle combinations and solo/group operation need verification; do not guess the switches.'),
 s('report','Return to Justinius','Tavnazian Safehold','Report after the Ornate Gate scene.')})
 add(238,{
-s('walnut','Examine the Walnut Door','Tavnazian Safehold','Visit Prishe\'s room and recover the Mysterious Amulet.'),
-s('gate','Examine the eastern Dilapidated Gate','Misareaux Coast','Use the gate at world x260,z-435 for the scene.'),
-s('bridge','Return to the safehold upper-floor approach','Tavnazian Safehold','Walk into the mission trigger area near the upper-floor bridge (reviewed test near world x-5,y-24,z18) to finish.')})
+s('walnut','Examine the Walnut Door at K-7','Tavnazian Safehold','Use Prishe’s Walnut Door at K-7 on the upper floor to recover the Mysterious Amulet. This is not the K-9 door used on the way to Despachiaire in 2-2.'),
+s('gate','Examine the Dilapidated Gate at I-11','Misareaux Coast','Use the southeastern gate at I-11 and finish the scene. The F-7 Riverne gate is for the next mission.'),
+s('bridge','Walk toward the Safehold bridge','Tavnazian Safehold','Return to Tavnazian Safehold and walk up the ramp from the home point toward the bridge. Zoning in alone does not trigger the cutscene. Finish the scene to start Ancient Vows; no extra NPC conversation is required.')})
 add(248,{
 s('gate','Use the Riverne Dilapidated Gate','Misareaux Coast','Examine the gate near world x-259,z276 and enter Riverne Site #A01.'),
 s('riverne','Reach Monarch Linn','Riverne Site #A01','Travel through the spatial distortions to Monarch Linn.','Bring Giant Scales for unstable distortions; scale count, portal route and area cap need a field check.'),
 s('battle','Win Ancient Vows','Monarch Linn','Defeat the three Mammets and finish the aftermath. Era battlefield cap: 40.','Form-change tactics and preparation still need an era check.')})
-add(258,{s('gustaberg','Enter South Gustaberg','South Gustaberg','View the story scene after Ancient Vows.'),s('port','Enter Port Bastok','Port Bastok','View the next arrival scene.'),s('cid','Speak to Cid','Metalworks','Visit Cid to finish the chapter.')})
-add(318,{s('spire','Examine the Neptune\'s Spire door','Lower Jeuno','View the Tenshodo scene.'),s('palace','Approach the ducal palace',"Ru'Lude Gardens",'Walk toward the palace entrance near world x0,z45 for the mission scene.')})
+add(258,{s('gustaberg','Enter South Gustaberg','South Gustaberg','View the story scene after Ancient Vows.'),s('port','Walk to the departures area at F-7','Port Bastok','After the South Gustaberg scene, walk into the departures area at F-7 and finish the cutscene. Zoning into Port Bastok alone does not count.'),s('cid','Speak to Cid at H-8','Metalworks','After the departures scene, speak to Cid at H-8 in Metalworks and finish his scene.')})
+add(318,{
+s('spire','Examine the inner Tenshodo HQ door','Lower Jeuno','Go inside Neptune’s Spire, then examine the inner door that leads to Tenshodo HQ and finish the scene. The inn’s street entrance is not the trigger.'),
+s('palace','Walk toward the Audience Chamber stairs',"Ru'Lude Gardens",'After the Tenshodo scene, walk into the Grand Duke Palace toward the Audience Chamber stairs and finish the cutscene. Entering Ru’Lude Gardens alone does not count.')})
 add(325,{
 s('sandy_brief','San d\'Oria path: Arnau, then Chasalvige',"Northern San d'Oria",'Enter Northern San d\'Oria and speak to Arnau and Chasalvige at the cathedral.'),
 s('guilloud','San d\'Oria path: help Guilloud',"Carpenters' Landing",'Speak to Guilloud, defeat the spawned Overgrown Ivy, then speak to him again.','Correct landing section / entrance needs a map check.'),
@@ -50,7 +62,9 @@ s('pass','Trade one accepted chip to Ghebi Damomohe','Lower Jeuno','Trade ONE Ca
 s('maw',"Reach the Shrouded Maw through Pso'Xja","Pso'Xja",'Use the pass route to reach the battlefield.','Tower entrance, colored-portal order and area cap need a field check.'),
 s('battle','Win Darkness Named','The Shrouded Maw','Defeat Diabolos. Era battlefield cap: 40.','Floor-panel drops and Nightmare countermeasures need an era check.'),
 s('report','Return to Monberaux','Upper Jeuno','Speak after the victory to complete the mission.')})
-add(368,{s('safehold','Enter the safehold and speak to Despachiaire','Tavnazian Safehold','View the entry scene and speak to Despachiaire. Justinius offers optional follow-up dialogue before the eastern Dilapidated Gate.'),s('gate','Examine the eastern Dilapidated Gate','Misareaux Coast','Use the gate at world x260,z-435 for the next scene.')})
+add(368,{
+s('safehold','Finish the Safehold arrival and speak to Despachiaire at K-10','Tavnazian Safehold','Finish the Safehold arrival scene first. Then go upstairs through the Walnut Door at K-9 and finish Despachiaire’s scene in his room at K-10. Justinius is optional.'),
+s('gate','Examine the Dilapidated Gate at I-11','Misareaux Coast','Finish the scene at the southeast gate at I-11. Do not use the Riverne gate at F-7; that is for the next mission, The Savage.')})
 add(418,{
 s('riverne','Enter Riverne Site #B01','Misareaux Coast / Riverne','Use the Riverne Dilapidated Gate near world x-259,z276 and select the mission route.'),
 s('linn','Reach Monarch Linn','Riverne Site #B01','Travel through the spatial distortions.','Giant Scale needs, portal sequence and area cap need a field check.'),
@@ -62,7 +76,9 @@ s('gate','Use the Iron Gate to Sacrarium','Misareaux Coast','Examine the gate ne
 s('reliquiarium','Reach and examine the Wooden Gate','Sacrarium','Reach the mission gate near world x46,z10 and view its initial scene.','Coral Crest / Sealion Crest key requirements, door cooperation and maze routing need verification.'),
 s('professor','Defeat Old Professor Mariselle','Sacrarium','Search the classroom ??? targets for the Professor encounter. Defeat him, then re-examine the target for the Reliquiarium Key.'),
 s('ending','Return to the Wooden Gate','Sacrarium','Examine the gate with the Reliquiarium Key to finish.')})
-add(438,{s('elder','Approach Despachiaire\'s area','Tavnazian Safehold','Walk into the upper-floor mission trigger near the elder for the scene.'),s('iron','Examine the Iron Gate',"Sealion's Den",'Travel down to Sealion\'s Den and use the gate for the next scene.')})
+add(438,{
+s('elder','Walk into Despachiaire’s room at K-10','Tavnazian Safehold','Go upstairs through the Walnut Door and walk toward Despachiaire until the scene plays. Here the room itself triggers the scene; talking to him is not the checkpoint.'),
+s('iron','Examine the Iron Gate at H-6',"Sealion's Den",'Take the lower-floor Safehold exit at H-9 into Sealion’s Den. Finish the Iron Gate scene at H-6 to start The Enduring Tumult of War.')})
 add(448,{
 s('bastok','Enter Port Bastok, then speak to Cid','Port Bastok / Metalworks','View the arrival scene and receive Cid\'s instructions.'),
 s('tower','Enter the mission tower and defeat Nunyunuwi',"Pso'Xja",'Use the Beaucedine tower route leading to Promyvion-Vahzl. Examine the mission door and defeat Nunyunuwi.','The correct Beaucedine entrance and Pso\'Xja door route need a field check.'),
@@ -156,20 +172,27 @@ do
         error('Missing original CoP objective: '..k..'/'..id)
     end
     local k='cop:228'
-    row(k,'brief').text='Justinius can brief you in Tavnazian Safehold. Use the lower-floor Sewer Entrance to enter Phomiuna Aqueducts. Bring a Bronze Key or a main-job THF with a Skeleton Key for the Iron Gate later.'
+    local brief=row(k,'brief')
+    brief.title='Optional: Speak to Justinius before entering'
+    brief.optional=true
+    brief.text='You can skip this briefing. The required conversation with Justinius is after the final Ornate Gate scene.'
     local minotaur=row(k,'minotaur')
-    minotaur.text='Regroup before pulling the Minotaur near world x60,z304; it can draw party members into its room. Get your own mission credit for the defeat before leaving for the ladder.'
-    minotaur.warning='Turn away when the Minotaur readies Mortal Ray, a Doom gaze attack. Have a plan to remove Doom if it lands.'
+    minotaur.text='Enter through the lower-floor Sewer Entrance in Tavnazian Safehold. On Aqueducts map 2, reach the Minotaur near J-3/J-2 (world x60,z304). Get everyone ready before pulling: it can draw in alliance members and immediately use a TP move. Get your own credit for the kill; this is not the mission clear.'
+    minotaur.warning='Turn away when the Minotaur readies Mortal Ray, a Doom gaze attack. Carry Holy Water as a backup if Doom lands.'
     local ladder=row(k,'ladder')
-    ladder.text='After the Minotaur, pass the Iron Gate near world x−71,z60. If closed, trade exactly one Bronze Key (any job), or one Skeleton Key on main-job THF. Go to the lower west Wooden Ladder near x−159,z60, not the mirrored east ladder. Stand right next to it, examine it for the mission scene, then examine it again to climb.'
+    ladder.title='Finish the Wooden Ladder scene at E-8'
+    ladder.text='If you already received kill credit, resume here; leaving the Aqueducts does not by itself reset the kill. Pass the Iron Gate at G-8 (world x−71,z60). If closed, trade one Bronze Key, or a Skeleton Key as main-job THF. Use the lower west Wooden Ladder at E-8 (world x−159,z60), not its east-side counterpart. Stand next to it, finish the mission scene, then examine it again to climb.'
     ladder.warning='Main-job THF only for lockpicking; /THF does not count. If you climb without a story scene, recheck your defeat credit and the west ladder.'
     local ornate=row(k,'ornate')
-    ornate.text='On the upper level use the west bank of Oil Lamps near world x−64,z43–77. From north to south: Dark, Light, Thunder, Ice, Wind, Water, Earth, Fire. Two people are recommended, one at each lamp; both lamps need to be lit at once, but do not require distinct players. Activate the second lamp while the first is still lit (about 7 real seconds) and go through the west passage while it is open (about 15 seconds). If you miss it, let the lamps reset and try the pair again. Beyond the passage examine the farther-west Ornate Gate near x−99,z60 and finish the scene.'
+    ornate.title='Finish the second Ornate Gate scene'
+    ornate.text='After climbing, take the north corridor to the bookshelf room at F-7. Examine the southwest ??? to open the south door into the F-8 lamp passage. Skip the east ???; it leads to a one-way room. On the west wall, the lamps run north to south: Dark, Light, Thunder, Ice, Wind, Water, Earth, Fire. Two players can each take one lamp and light them together. If solo, light the second lamp while the first is still lit (about 7 seconds), then cross the west passage while it stays open (about 15 seconds). Use the farther-west Ornate Gate (world x−99,z60) and finish the scene; opening the passage or using the first gate does not count.'
     ornate.warning='Use the current Vana’diel weekday: Firesday Fire + Ice; Iceday Ice + Wind; Windsday Wind + Earth; Earthsday Earth + Thunder; Lightningday Thunder + Water; Watersday Water + Fire; Lightsday or Darksday Light + Dark.'
-    row(k,'report').text='After the farther-west Ornate Gate scene, return to Justinius in Tavnazian Safehold and finish his report. The next mission is An Eternal Melody.'
+    row(k,'report').text='After the second Ornate Gate scene, speak to Justinius upstairs at J-6 in Tavnazian Safehold and finish the cutscene. The next mission is An Eternal Melody.'
 
     k='cop:248'
-    row(k,'gate').text='Use the Riverne-facing Dilapidated Gate in western Misareaux Coast, near world x−259,z276. Finish its opening scene, continue to the Spatial Displacement near x−540,z360 and choose Riverne Site #A01 (not #B01), then finish the arrival scene.'
+    local gate=row(k,'gate')
+    gate.title='Use the Riverne Dilapidated Gate at F-7'
+    gate.text='Finish the scene at the Misareaux Coast gate at F-7, not the I-11 gate from 2-4. Continue to the Spatial Displacement near world x−540,z360 and choose Riverne Site #A01. Each player on this mission must finish their own A01 arrival scene; the #B01 approach cannot enter the Ancient Vows story fight.'
     local riverne=row(k,'riverne')
     riverne.text='Bring at least two Giant Scales for the group. From the #A01 entrance take the regular Spatial Displacement. Trade one Giant Scale to the first Unstable Displacement near world x497,z−860, then use the opening. Repeat at the second, near x333,z−814. Gather everyone before each trade: the opening is shared but temporary. If someone misses it, regroup and use another scale. Continue through the regular Spatial Displacements and accept the final one into Monarch Linn.'
     riverne.warning='Two separate unstable gates, one scale per opening. A level 40 restriction in Riverne itself depends on the server’s area-cap setting; it is separate from the battlefield.'

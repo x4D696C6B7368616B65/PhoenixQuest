@@ -103,7 +103,7 @@ return {
         ["name"]="The Gobbiebag Part VI",
         ["category"]="Jeuno",
         ["repeatable"]=false,
-        ["reward_summary"]="Inventory capacity 55 → 60; an existing Mog Satchel also gains 5.",
+        ["reward_summary"]="Inventory capacity 55 → 60, the current Phoenix limit. An existing Mog Satchel also gains 5.",
         ["prerequisites"]={
             "Complete The Gobbiebag Part V; exactly 55 maximum Inventory capacity, not free slots.",
             "Jeuno fame: pre-SoA module 6 / base script 3; live module activation is unverified. Confirm the offer before buying.",
@@ -140,11 +140,6 @@ return {
                 ["name"]="The Gobbiebag Part V",
                 ["relation"]="Required quest",
             },
-            {
-                ["key"]="104:93",
-                ["name"]="The Gobbiebag Part VII",
-                ["relation"]="Next quest",
-            },
         },
         ["warnings"]={
             "Higher fame thresholds are conditional on the pre-SoA module. Check Phoenix fame directly and the specific offer; do not estimate it from turn-ins.",
@@ -180,7 +175,7 @@ return {
             {
                 ["id"]="complete",
                 ["title"]="Trade the four-item set",
-                ["text"]="Trade exactly one of each of the four requested materials together, with no extras. Finish the conversation. Wrong or incomplete sets do not complete the quest. No daily wait or zone-out is required for the next normal expansion.",
+                ["text"]="Trade exactly one of each of the four requested materials together, with no extras. Finish the conversation. Wrong or incomplete sets do not complete the quest.",
                 ["where"]="Bluffnix, H-9",
                 ["zone"]="Lower Jeuno",
                 ["zone_id"]=245,
@@ -189,7 +184,7 @@ return {
             {
                 ["id"]="capacity",
                 ["title"]="Verify 60 Inventory capacity",
-                ["text"]="Check that maximum Inventory capacity is now 60. An existing Mog Satchel also gains 5, but one is not created. Do not infer the current sizes from the completed quest entry. A later expansion is separate.",
+                ["text"]="Check that maximum Inventory capacity is now 60. An existing Mog Satchel also gains 5, but one is not created. Do not infer the current sizes from the completed quest entry. 60 is the current Phoenix limit; there is no Part VII to start in this era.",
                 ["where"]="Bluffnix, H-9",
                 ["zone"]="Lower Jeuno",
                 ["zone_id"]=245,

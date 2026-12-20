@@ -1,7 +1,7 @@
 require('common')
 addon.name='phoenixquest'
 addon.author='Phoenix Quest'
-addon.version='0.44.278'
+addon.version='0.44.296'
 addon.desc='Read-only quest and mission detection, goals and inventory HUD'
 local detector=require('detector')
 local navigation_save=require('navigation_save')
@@ -105,6 +105,7 @@ guild_points.bind(config,journal_cache.owner(settings))
 quest_share.bind(config,journal_cache.owner(settings))
 mog_rank.bind(config,journal_cache.owner(settings))
 recommendations.bind(config,journal_cache.owner(settings))
+recommendations.bootstrap(AshitaCore,settings)
 rank_boost.bind(config,os.time())
 ui.ensure(config);ui.reset(config)
 local counts,last_scan=nil,0
@@ -204,6 +205,7 @@ end
 save=require('frame_trace').wrap('save',save)
 settings.register('settings','phoenixquest_settings',function(s)
     require('job_life_host').reset(config) -- No transient revival attribution survives settings reload.
+    require('chaosbringer_progress').reset()
     require('progression_handoff_host').reset(config)
     local paladin_detection=require('paladin_detection') -- Callback-local: keep LuaJIT below its 60-upvalue limit.
     navigation_save.reset()
@@ -319,7 +321,6 @@ local scan_modules={
     quest_items=quest_items,
     rank_boost=rank_boost,
     recipe_filter=recipe_filter,
-    recommendations=recommendations,
     recurring=recurring,
     settings=settings,
     stash_sam_detection=stash_sam_detection,
@@ -353,7 +354,7 @@ local function scan()
         return level>0 and player:GetIsZoning()==0,level
     end)
     if not player_ok or player_level==0 then scan_modules.mog_rank.reset_live()end
-    if not player_ok or not player_ready then scan_modules.nin_drk_detection.reset();if player_ok and player_level>0 then scan_modules.stash_sam_detection.suspend(config,state,AshitaCore,scan_modules.settings,os.time())else scan_modules.stash_sam_detection.reset()end;scan_modules.paladin_detection.reset();require('quest_reward_tail').reset();scan_modules.guild_reward_goals.reset();require('invite_sound').cancel();require('invite_notifications').reset()end
+    if not player_ok or not player_ready then if player_ok and player_level>0 then scan_modules.nin_drk_detection.suspend(config,state,os.time())else scan_modules.nin_drk_detection.reset()end;if player_ok and player_level>0 then scan_modules.stash_sam_detection.suspend(config,state,AshitaCore,scan_modules.settings,os.time())else scan_modules.stash_sam_detection.reset()end;scan_modules.paladin_detection.reset();require('quest_reward_tail').reset();scan_modules.guild_reward_goals.reset();require('invite_sound').cancel();require('invite_notifications').reset()end
     if not player_ok or not player_ready then if player_ok and player_level>0 then scan_modules.quest_inventory_checkpoints.suspend(config,state,AshitaCore,scan_modules.settings,os.time())else scan_modules.quest_inventory_checkpoints.reset()end end
     if not player_ok or not player_ready then scan_modules.bst_unlock_detection.reset()end
     if not player_ok or not player_ready then require('toau_unlock_detection').suspend(config,state,AshitaCore,scan_modules.settings,os.time())end
@@ -427,7 +428,7 @@ local function scan()
     if scan_modules.quest_inventory_checkpoints.refresh(config,state,AshitaCore,progress_context,os.time(),counts,inventory_scanned_counter)then journal_dirty=true end
     if scan_modules.chocobo_wounds_detection.refresh(config,state,AshitaCore,progress_context,os.time())then journal_dirty=true end
     if scan_modules.paladin_detection.refresh(config,state,AshitaCore,progress_context,os.time())then journal_dirty=true end
-    if scan_modules.nin_drk_detection.refresh(config,state,AshitaCore,progress_context,os.time())then journal_dirty=true end
+    if scan_modules.nin_drk_detection.refresh(config,state,AshitaCore,progress_context,os.time(),counts,inventory_scanned_counter)then journal_dirty=true end
     if scan_modules.bst_unlock_detection.refresh(config,state,AshitaCore,progress_context,os.time())then journal_dirty=true end
     if require('toau_unlock_detection').refresh(config,state,AshitaCore,progress_context,os.time())then journal_dirty=true end
     if require('toau_quest_detection').refresh(config,state,AshitaCore,progress_context,os.time(),observed_counts,toau_inventory_receipt)then journal_dirty=true end
@@ -459,7 +460,6 @@ local function scan()
     last_scan=os.time()
     local alerts
     item_matches,alerts=require('frame_trace').call('item_goal_evaluate',scan_modules.quest_items.evaluate,item_tracker,counts,state,config.ui.show_crafts[1],config)
-    scan_modules.recommendations.offer({config=config,state=state,counts=counts,item_matches=item_matches,recommendation_ready=recommendation_ready},os.time())
     for _,line in ipairs(scan_modules.item_chat.lines(chat_tracker,alerts,counts,recommendation_ready,config.ui.item_alerts[1],os.time(),scan_modules.quest_items.definitions)) do msg(line) end
     for k in pairs(notified_ready) do
         if not config.goals[k] then notified_ready[k]=nil end
@@ -545,6 +545,8 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
     if not normalized and (ingress_id==nil or ingress_id==0x056 or ingress_id==0x00A or ingress_id==0x00B)then require('progression_handoff_host').reset(config)end
     if ingress_id==nil or ingress_id==0x00A or ingress_id==0x00B then travel_xp.reset_receiver();recommendation_ready=false;recommendations.reset();require('quest_progress_notifications').suspend(config);item_chat.reset(chat_tracker)end
     e=normalized
+    if e and (e.id==0x00A or e.id==0x00B) then recommendations.incoming(e,zone_history.parse_login,os.time())end
+    if not e and (ingress_id==0x00A or ingress_id==0x00B)then recommendations.cancel_login()end
     if not normalized then travel_xp.reset_receiver()end
     if not normalized then require('waoud_answer_coach').reset()end
     mog_sync.adapter('in',e,os.time(),packet_reason);if not e then return end
@@ -599,12 +601,14 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
         mog_rank.bind(config,journal_cache.owner(settings))
         recommendations.bind(config,journal_cache.owner(settings))
     end
+    if (e.id==0x028 or e.id==0x029 or e.id==0x00A or e.id==0x00B) and
+        require('chaosbringer_progress').incoming(config,state,e,AshitaCore,settings,os.time())then journal_dirty=true end
     if ({[0x029]=true,[0x037]=true,[0x028]=true,[0x00A]=true,[0x00B]=true,[0x0F9]=true,[0x061]=true})[e.id] and require('job_life_host').incoming(config,e,AshitaCore,settings,os.time())then journal_dirty=true end
     if e.id==0x113 or e.id==0x00A or e.id==0x00B then
         if currency_ledger_host.incoming(config,e,AshitaCore,settings,os.time())then journal_dirty=true end
     end
     if e.id==0x055 or e.id==0x00A or e.id==0x00B then guild_reward_goals.incoming(config,e,AshitaCore,settings,os.time())end
-    if zone_history.incoming(config,e,zone_history.context(AshitaCore,settings),os.time())then journal_dirty=true end
+    if zone_history.wants(e) and zone_history.incoming(config,e,zone_history.context(AshitaCore,settings),os.time())then journal_dirty=true end
     local craft=require('craft_history')
     if (e.id==0x030 or e.id==0x06F or e.id==0x00A or e.id==0x00B or craft.has_pending(config))
         and craft.incoming(config,e,fame.context(AshitaCore,settings),os.time()) then save() end
@@ -760,15 +764,15 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
         if gathering.incoming(config,e,fame.context(AshitaCore,settings),os.time(),bag)then journal_dirty=true end
     end
     if ({[0x00E]=true,[0x01E]=true,[0x029]=true,[0x0D2]=true,[0x0D3]=true})[e.id] then
-        local context=nm_observer.context(AshitaCore,settings);local now=os.time()
+        local context=nm_observer.context(AshitaCore,settings,e.id==0x00E);local now=os.time()
         if nm_observer.incoming(config,e,context,now)then journal_dirty=true end
         if e.id==0x00E and life.pirate_incoming(config,e,context,now)then journal_dirty=true end
         if (e.id==0x00E or e.id==0x029) and monster_journal.incoming(config,e,context,now)then journal_dirty=true end
     end
-    if ((e.id==0x032 or e.id==0x034 or e.id==0x02A) and require('bcnm_ledger').wants(e)) or ((e.id==0x029 or e.id==0x038 or e.id==0x0D2 or e.id==0x0D3)
-        and config.mog_rank and config.mog_rank.bcnm and config.mog_rank.bcnm.active) then
+    if ((e.id==0x032 or e.id==0x034 or e.id==0x02A) and require('bcnm_ledger').wants(e))
+        or ((e.id==0x029 or e.id==0x038 or e.id==0x0D2 or e.id==0x0D3) and require('bcnm_ledger').wants_live(config,e)) then
         local L=require('bcnm_ledger')
-        local mode=e.id==0x02A and 'receipt' or (e.id==0x032 or e.id==0x034) and 'scene' or nil
+        local mode=e.id==0x02A and 'receipt' or (e.id==0x032 or e.id==0x034) and 'scene' or (e.id==0x038 or e.id==0x0D2) and 'target' or nil
         local cx=mode and fame.context(AshitaCore,settings)
         if not mode or cx and L.zone_supported(cx.zone) then
             local ctx=mode=='scene' and cx or L.context(AshitaCore,settings,mode)
@@ -870,7 +874,7 @@ ashita.events.register('packet_out','phoenixquest_wildcat_finish',function(e)
     if e.id==0x0B5 and chatter.outgoing(config,e,fame.context(AshitaCore,settings),os.time())then journal_dirty=true end
     if (e.id==0x01A or e.id==0x0E7) and require('job_life_host').outgoing(config,e,AshitaCore,settings,os.time())then journal_dirty=true end
     if e.id==0x05B then require('immortal_handover_detection').outgoing(config,state,e,AshitaCore,require('toau_unlock_detection').journal_context(AshitaCore,settings),os.time())end
-    if e.id==0x01A and config.mog_rank and config.mog_rank.bcnm and config.mog_rank.bcnm.active then
+    if e.id==0x01A and require('bcnm_ledger').is_live(config) then
         local L=require('bcnm_ledger');L.touch(config,e,L.context(AshitaCore,settings,'target'),os.time())
     end
     if e.id==0x05B and require('bcnm_ledger').shami then
@@ -933,10 +937,11 @@ ashita.events.register('text_in','phoenixquest_wildcat_badge',function(e)
     if not context or context.player~=settings.name then return end
     if wildcat_badge.incoming(config,state,e,context,os.time()) then journal_dirty=true end
 end)
-ashita.events.register('unload','phoenixquest_save',function()require('toau_prior_scene_detection').reset();stash_sam_detection.reset();quest_inventory_checkpoints.reset();require('npc_model_glow').clear(AshitaCore);require('job_life_host').reset(config);mog_rank.reset_live();require('craft_item_icons').reset();npc_quest_markers:stop('Unloaded');npc_marker_projection:stop('Unloaded');require('progression_handoff_host').reset(config);require('immortal_handover_detection').reset();travel_xp.reset_receiver();currency_ledger_host.reset();guild_reward_goals.reset();zone_history.reset('unload');require('trail_markings').reset();require('invite_sound').stop();demo.stop();life.pause(false);rank_boost.pause(config,os.time());save()end)
+ashita.events.register('unload','phoenixquest_save',function()require('toau_prior_scene_detection').reset();stash_sam_detection.reset();quest_inventory_checkpoints.reset();require('npc_model_glow').clear(AshitaCore);require('job_life_host').reset(config);mog_rank.reset_live();require('craft_item_icons').reset();require('ffxi_window_skin').reset();npc_quest_markers:stop('Unloaded');npc_marker_projection:stop('Unloaded');require('progression_handoff_host').reset(config);require('immortal_handover_detection').reset();travel_xp.reset_receiver();currency_ledger_host.reset();guild_reward_goals.reset();zone_history.reset('unload');require('trail_markings').reset();require('invite_sound').stop();demo.stop();life.pause(false);rank_boost.pause(config,os.time());save()end)
 local help={
     '/pq status | savestatus | regions | logs | ports | hud | show | hide',
     '/pq frametrace start | stop | report (temporary CPU timing diagnostics)',
+    '/pq perf quiet | normal | status (session-only display isolation; tracking stays on)',
     '/pq missions (open mission stories in the same window)',
     '/pq items [name or ID] | craft (item catalog / crafting)',
     '/pq gp (guild-point NPC readings and daily turn-in quantities)',
@@ -976,6 +981,8 @@ local help={
     '/pq lookup <quest name> | item <item-id> | save',
     '/pq next <region> <quest-id> (saved personal next step)',
     '/pq wildcat (conversation detection status)',
+    '/pq chaosbringer [set <0-100>] (local Blade of Darkness kill tally)',
+    '/pq suggestions (open item recommendations on demand)',
 }
 ashita.events.register('command','phoenixquest_commands',function(e)
     local args={}; for w in (e.command or ''):gmatch('%S+') do args[#args+1]=w end
@@ -993,7 +1000,13 @@ ashita.events.register('command','phoenixquest_commands',function(e)
     end
     local p,id=detector.region(args[2]),tonumber(args[3])
     if op=='item' then p=tonumber(args[2]) end
-    if op=='bcnm' then
+    if op=='suggestions' then
+        if require('perf_quiet').quiet then msg('Display isolation is active. Use /pq perf normal first.')
+        else require('recommendation_notifications').open(config)end
+    elseif op=='chaosbringer' then
+        local line,changed=require('chaosbringer_progress').command(config,state,AshitaCore,settings,args[2],args[3]);msg(line)
+        if changed then save()end
+    elseif op=='bcnm' then
         local lines,changed=require('bcnm_ledger').command(config,args,require('bcnm_ledger').context(AshitaCore,settings),os.time())
         for _,line in ipairs(lines)do msg(line)end
         if changed then save()end
@@ -1080,6 +1093,23 @@ ashita.events.register('command','phoenixquest_commands',function(e)
     elseif op=='nms' or op=='monsters' or op=='trophies' then
         config.visible[1]=true;ui.tab='Tasks';ui.task_view=op=='nms' and 'NM journal' or op=='monsters' and 'Monster journal' or 'Treasures & relics';ui.task_menu=false
         if op=='trophies'then require('trophies').ensure(config).wing={args[2]=='blue' and 1 or 0};config.ui.navigation=require('navigation').capture(ui);save()end
+    elseif op=='perf' then
+        local perf=require('perf_quiet')
+        if args[2]=='quiet'then
+            perf.quiet=true
+            require('recommendation_notifications').cancel_login();require('recommendation_notifications').hide(config)
+            npc_quest_markers:stop('Performance quiet mode')
+            npc_marker_projection:stop('Performance quiet mode')
+            require('npc_model_glow').clear(AshitaCore)
+            tracker_ui.reset()
+            msg('Performance quiet: game overlays and popups hidden. Quest detection, tracking, and saves remain on. /pq perf normal restores display.')
+        elseif args[2]=='normal'then
+            perf.quiet=false
+            tracker_ui.reset()
+            msg('Performance normal: display restored.')
+        elseif args[2]==nil or args[2]=='status'then
+            msg(perf.quiet and 'Performance quiet: display hidden, tracking on.' or 'Performance normal: display and tracking on.')
+        else msg('Usage: /pq perf quiet | normal | status')end
     elseif op=='frametrace' then
         local trace=require('frame_trace');local action=args[2]
         if action=='start'then trace.start();msg('Frame timing recording for up to 120 seconds. Reproduce one hitch, then /pq frametrace stop and /pq frametrace report. Use report 2 for more rows.')
@@ -1216,6 +1246,7 @@ ashita.events.register('command','phoenixquest_commands',function(e)
         elseif progress.next_step then
             local step=progress.next_step
             msg(string.format('Step %d/%d: %s',progress.next_index,progress.total,step.title))
+            if p==88 and id==28 and step.id=='kills' and not progress.helping then msg(require('chaosbringer_progress').line(config,state))end
             msg(step.text);msg((progress.helping and 'Check helper step after: ' or 'Mark done yourself after: ')..step.complete_when)
             for _,warning in ipairs(step.warnings or {}) do msg(quest_steps.warning_text(warning)) end
         elseif progress.helping then msg('Open the helper controls and choose Finish helping when your friend is done.')
@@ -1291,10 +1322,14 @@ ashita.events.register('d3d_present','phoenixquest_hud',require('frame_trace').w
     -- Availability fence only: do not enter scan with a missing native bridge.
     local bridge_ok,bridge_memory=pcall(function()return AshitaCore:GetMemoryManager()end)
     if not bridge_ok or not bridge_memory then if require('job_life_host').unavailable(config,os.time())then journal_dirty=true end;mog_rank.reset_live();npc_quest_markers:fence(state);npc_marker_projection:stop('Character API unavailable');return end
-    -- Hide old output before other UI work can fail; resolve fresh progress last.
-    npc_quest_markers:begin_frame()
-    require('craft_item_icons').check_device();require('craft_item_icons').begin_frame()
-    npc_marker_projection:tick(AshitaCore,settings)
+    -- Preserve timers, detector refresh, and settings writes in quiet mode.
+    local quiet=require('perf_quiet').quiet
+    if not quiet then
+        -- Hide old output before other UI work can fail; resolve fresh progress last.
+        npc_quest_markers:begin_frame()
+        require('craft_item_icons').check_device();require('craft_item_icons').begin_frame()
+        npc_marker_projection:tick(AshitaCore,settings)
+    end
     if share_notice then share_notice=false;msg('Shared invitation received. Open /pq notifications to review it.')end
     if os.time()<last_scan or os.time()-last_scan>=1 then
         scan()
@@ -1309,6 +1344,10 @@ ashita.events.register('d3d_present','phoenixquest_hud',require('frame_trace').w
         if journal_dirty or life.timer_due(config,os.time())then
             if save()then journal_dirty=false end
         end
+    end
+    if quiet then
+        if navigation_save.has_pending()then navigation_save.poll(config,journal_cache.owner(settings),navigation_clock(),save)end
+        return
     end
     local live_context=fame.context(AshitaCore,settings)
     local garden_owner=require('garden_chat_observer').bind(live_context and live_context.owner==state.owner and settings.name or nil)
@@ -1372,7 +1411,12 @@ ashita.events.register('d3d_present','phoenixquest_hud',require('frame_trace').w
         local invitation_open=require('invite_notifications_ui').draw(require('imgui'),ctx)
         local discovery_open=require('rank_celebration_ui').popup(require('imgui'),ctx,invitation_open)
         local progress_open=require('quest_progress_notifications_ui').draw(require('imgui'),ctx,invitation_open or discovery_open)
-        require('recommendation_notifications_ui').draw(require('imgui'),ctx,progress_open or invitation_open or discovery_open)
+        if require('recommendation_notifications').active()then
+            ctx.recommendation_safe=function()
+                return require('recommendation_notifications').safe_to_show(AshitaCore,state.owner)
+            end
+            require('recommendation_notifications_ui').draw(require('imgui'),ctx,progress_open or invitation_open or discovery_open)
+        end
     end
     if require('bcnm_ledger').open[1]then require('bcnm_ledger').draw(require('imgui'),config,item_name,recommendation_ready and fame.context(AshitaCore,settings) or nil,save)end
     require('audio_sequence_test').draw(require('imgui'),ctx)

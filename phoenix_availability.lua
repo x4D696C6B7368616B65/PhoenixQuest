@@ -4,7 +4,10 @@
 local M={}
 local reason='Unavailable on Phoenix: Wings of the Goddess is not live.'
 function M.job(id)return id~=19 and id~=20 end
-function M.quest(key)return key~='104:95' and key~='136:6' end
+-- Inventory above 60 is a WotG feature on Phoenix; retain these journal IDs.
+local later_gobbiebag={['104:93']=true,['104:94']=true,['104:123']=true,['104:124']=true}
+function M.later_gobbiebag(key)return later_gobbiebag[key]==true end
+function M.quest(key)return key~='104:95' and key~='136:6' and not later_gobbiebag[key] end
 function M.goal(id)return id~='dancer' and id~='scholar' end
 function M.reason()return reason end
 -- Explicit past-era zones only. Shared battlefield infrastructure is not inferred.

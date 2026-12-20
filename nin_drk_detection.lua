@@ -4,6 +4,8 @@
 local Packet=require('packet_event')
 local Detection=require('step_detection')
 local Journal=require('detector')
+local drk_ferry
+local PALBOROUGH,ZERUHN,FERRY_WINDOW=143,172,180
 local M={rules={},ensetsu=17743909,port_bastok=236,coral=257,dagger=258,chaosbringer=16607}
 local function add(id,key,steps,reason,confirmation)
     local r={id=id,key=key,steps=steps,reason=reason,no_xp=true,journal_confirmation=confirmation}
@@ -26,21 +28,36 @@ add('drk-completed-unlocked','88:28',{'beadeaux'},'Your quest journal confirms c
 local function integer(v,lo,hi)return type(v)=='number' and v==v and v%1==0 and v>=lo and v<=hi end
 local function u16(s,o)local a,b=s:byte(o+1,o+2);return a+b*256 end
 local function u32(s,o)local a,b,c,d=s:byte(o+1,o+4);return a+b*256+c*65536+d*16777216 end
-function M.reset()M.config=nil;M.owner=nil;M.zone=nil;M.journal={active={},completed={}};M.last_time=nil;M.inventory=nil end
+function M.reset()M.config=nil;M.owner=nil;M.zone=nil;M.journal={active={},completed={}};M.last_time=nil;drk_ferry=nil end
 M.reset()
 function M.bind(c,owner)
     if M.config~=c or M.owner~=owner then M.reset();M.config=c;M.owner=owner end
     return Detection.bind(c,owner)
 end
+-- Keep only the owner-bound Palborough observation through the load. Never
+-- retain an Inventory snapshot or claim that a scene awarded an item.
+function M.suspend(c,state,now)
+    local keep=drk_ferry
+    if keep and (keep.config~=c or keep.state~=state or state.owner~=keep.owner or
+        state.bound_config~=c or not integer(now,keep.at,keep.at+FERRY_WINDOW) or
+        Journal.flag(state,'completed',88,28)==true or Detection.ensure(c).mode[1]==0)then keep=nil end
+    M.reset()
+    drk_ferry=keep
+    return false
+end
 local function ready(c,state,ctx,now)
     if type(ctx)~='table' or type(ctx.owner)~='string' or ctx.owner=='' or not integer(ctx.zone,1,511) or
         not state or state.owner~=ctx.owner or state.bound_config~=c or not integer(now,0,4102444800)then M.reset();return false end
+    if drk_ferry and (drk_ferry.config~=c or drk_ferry.owner~=ctx.owner or drk_ferry.state~=state or
+        (ctx.zone~=PALBOROUGH and ctx.zone~=ZERUHN) or not integer(now,drk_ferry.at,drk_ferry.at+FERRY_WINDOW))then drk_ferry=nil end
+    if M.config==nil and drk_ferry then M.config=c;M.owner=ctx.owner end
     M.bind(c,ctx.owner)
     if M.zone~=ctx.zone or M.last_time and now<M.last_time then
-        M.reset();M.config=c;M.owner=ctx.owner;M.zone=ctx.zone
+        if M.last_time and now<M.last_time then M.reset()else M.suspend(c,state,now)end
+        M.config=c;M.owner=ctx.owner;M.zone=ctx.zone
     end
     M.last_time=now
-    if Detection.ensure(c).mode[1]==0 then M.journal={active={},completed={}};M.inventory=nil;return false end
+    if Detection.ensure(c).mode[1]==0 then M.journal={active={},completed={}};drk_ferry=nil;return false end
     return true
 end
 local function active(state,id)
@@ -67,37 +84,18 @@ local function self_identity(core,ctx)
     return ok and result or nil
 end
 local function observe(c,id,now,owner)return Detection.observe(c,M.rules[id],now,owner)end
--- Same generation-cache contract as the independently reviewed Stash/SAM scan.
--- Only live main Inventory; coherent counter before/after, also on cache hits.
-local function main_inventory(mem)
-    local ok,counts=pcall(function()
-        local inv=mem:GetInventory();local before=inv:GetContainerUpdateCounter()
-        if not integer(before,0,4294967295)then return nil end
-        local cap=inv:GetContainerCountMax(0);if not integer(cap,1,80)then return nil end
-        local cached=M.inventory
-        if cached and cached.counter==before and cached.capacity==cap then
-            if inv:GetContainerUpdateCounter()~=before then return nil end
-            return cached.counts
-        end
-        local out={}
-        for slot=1,cap do
-            local item=inv:GetContainerItem(0,slot)
-            if item==nil then return nil end
-            local id,n=item.Id,item.Count
-            if not integer(id,0,65535) or not integer(n,0,65535)then return nil end
-            if id>0 and n>0 then out[id]=(out[id] or 0)+n end
-        end
-        if inv:GetContainerUpdateCounter()~=before then return nil end
-        M.inventory={counter=before,capacity=cap,counts=out}
-        return out
-    end)
-    if not ok or not counts then M.inventory=nil;return nil end
-    return counts
+local function live_chaosbringer(self,ctx,counts,generation)
+    local stamp=type(counts)=='table' and counts._holdings_context
+    if type(stamp)~='table' or stamp.owner~=ctx.owner or stamp.zone~=ctx.zone or
+        type(counts._main)~='table' or not integer(counts._main[M.chaosbringer],1,80) or
+        not integer(generation,0,4294967295)then return false end
+    local ok,current=pcall(function()return self.mem:GetInventory():GetContainerUpdateCounter()end)
+    return ok and current==generation
 end
 function M.incoming(c,state,event,core,ctx,now)
     if not event or (event.id~=0x032 and event.id~=0x034 and event.id~=0x056 and event.id~=0x00A and event.id~=0x00B)then return false end
     local e=Packet.read(event);if not e then M.reset();return false end
-    if e.id==0x00A or e.id==0x00B then M.reset();return false end
+    if e.id==0x00A or e.id==0x00B then return M.suspend(c,state,now) end
     if not ready(c,state,ctx,now)then return false end
     if not self_identity(core,ctx)then M.reset();return false end
     if e.id==0x056 then
@@ -110,7 +108,7 @@ function M.incoming(c,state,event,core,ctx,now)
             M.journal[kind][id]=Journal.flag(fresh,kind,88,id)
             if (accepted(state,id) or completed(state,id)) and observe(c,id==60 and 'nin-accepted-journal' or 'drk-accepted-journal',now,ctx.owner)then changed=true end
         end
-        if not active(state,28)then M.inventory=nil end
+        if kind=='active' and M.journal.active[28]~=true or kind=='completed' and M.journal.completed[28]==true then drk_ferry=nil end
         return changed
     end
     if ctx.zone~=M.port_bastok or not active(state,60)then return false end
@@ -123,7 +121,7 @@ function M.incoming(c,state,event,core,ctx,now)
     if not plain then for n=0,7 do if u32(s,8+n*4)~=(n==0 and csid==246 and M.dagger or 0)then return false end end end
     return Detection.observe(c,rule,now,ctx.owner)
 end
-function M.refresh(c,state,core,ctx,now)
+function M.refresh(c,state,core,ctx,now,counts,generation)
     if not ready(c,state,ctx,now)then return false end
     local self=self_identity(core,ctx);if not self then M.reset();return false end
     local changed=false
@@ -134,10 +132,28 @@ function M.refresh(c,state,core,ctx,now)
             if ok and owned==true then mark(entry[2])end
         end
     end
-    if active(state,28)then
-        local counts=main_inventory(self.mem)
-        if counts and (counts[M.chaosbringer] or 0)>0 then mark('drk-chaosbringer-inventory')end
-    else M.inventory=nil end
+    local drk_active=Journal.flag(state,'active',88,28)
+    local drk_complete=Journal.flag(state,'completed',88,28)
+    if drk_complete==true or drk_active==false then
+        drk_ferry=nil
+    elseif ctx.zone==PALBOROUGH and drk_active==true then
+        drk_ferry={config=c,state=state,owner=ctx.owner,at=now}
+    end
+    -- Receiving the sword can predate loading PQ. A zone/reload can clear
+    -- the transient active journal without clearing a verified acceptance.
+    -- Reconcile only this receipt from the same character's current Inventory.
+    -- Never turn an old completion into an active quest or infer any kills.
+    if drk_complete~=true and drk_active~=false and
+        live_chaosbringer(self,ctx,counts,generation) then
+        local ferry=ctx.zone==ZERUHN and drk_ferry~=nil
+        local known_accept=drk_active==nil and not ferry and
+            Detection.applied_no_xp(c,'88:28','accept','drk-accepted-journal')
+        if drk_active==true or ferry or known_accept then
+            if not known_accept then mark('drk-accepted-journal') end
+            mark('drk-chaosbringer-inventory')
+            drk_ferry=nil
+        end
+    end
     local mastery=require('mastery')
     if completed(state,60) or completed(state,28)then
         if mastery.ready(c,ctx)then

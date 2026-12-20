@@ -230,7 +230,9 @@ end
 function M.step_budget(kind,key)
     local g=guide(kind,key);local common,routes=0,{}
     for _,s in ipairs(g and g.steps or {})do
-        if s.route then routes[s.route]=(routes[s.route] or 0)+1 else common=common+1 end
+        if kind~='mission' or s.no_rank_xp~=true then
+            if s.route then routes[s.route]=(routes[s.route] or 0)+1 else common=common+1 end
+        end
     end
     local longest=0;for _,n in pairs(routes)do longest=math.max(longest,n)end
     return common+longest
@@ -258,7 +260,9 @@ function M.step(c,key,kind,id,now,helper,historical)
     -- before this fast path; paid rows no longer need another guide walk.
     if not helper and already_paid(p,kind,key,id)then return false end
     local g=guide(kind,key);local found=false
-    for _,s in ipairs(g and g.steps or {})do if s.id==id then found=true;break end end
+    for _,s in ipairs(g and g.steps or {})do
+        if s.id==id then found=kind~='mission' or s.no_rank_xp~=true;break end
+    end
     if not found then return false end
     local prefix=kind..':'..key;local claim=prefix..':'..id
     if not helper and (p.claims[prefix] or p.steps[claim])then return false end

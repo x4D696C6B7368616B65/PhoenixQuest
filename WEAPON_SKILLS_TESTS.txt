@@ -1,0 +1,17 @@
+PhoenixQuest 0.44.282: Weapon skills
+Install the phoenixquest folder as an ordinary addon update. Leave existing Ashita settings and character saves in place. No renderer DLL changes.
+
+Try /pq tree THF, then Weapon skills. The SATA card shows who stands where, what to press, and the Viper Bite gate. Picks show why and when to use each move, with base Phoenix modifiers and TP behavior. By weapon shows the rest of the main-job skill and quest unlocks. The other 17 jobs have their own picks. Existing BLU trait and equipped views are unchanged.
+
+The shown level is the earliest with capped weapon skill for that job; it is not a learned/ready indicator. Special-weapon unlocks, automaton weapon skills and extra options granted by a support job are outside this catalog. No game actions are automated by this feature.
+
+Quick checks:
+- THF: Viper Bite Dagger 100 at Lv 33; Dancing Edge DEX 30% / CHR 40%; Shark Bite DEX 50%; Evisceration DEX 30%, Cloak and Dagger.
+- SAM: check the Yukikaze -> Gekko -> Kasha skillchain example.
+- BLU: open Trait builds and Equipped, then Weapon skills, then return to Level map.
+- Resize or use a larger font and confirm percentages remain literal.
+
+Data is based on Phoenix's publicly published pre-WotG implementation, pinned to f92bda6e362aa0601243b1a0e5ddd86dc42672f7:
+https://github.com/phoenixffxi/Phoenix/tree/f92bda6e362aa0601243b1a0e5ddd86dc42672f7/modules/era/lua/actions/weaponskills
+https://github.com/phoenixffxi/Phoenix/blob/f92bda6e362aa0601243b1a0e5ddd86dc42672f7/data/weapon_skills.yaml
+Offline tests use mocked Ashita. Live gameplay and rendering were not verified.

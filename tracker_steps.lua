@@ -80,6 +80,13 @@ function M.pending_detected(c,row,v)
     if not row or row.helping or row.completed_hold or not v or v.checked
         or require('step_detection').ensure(c).mode[1]==0 then return end
     local detector,key=detection(row);if not detector then return end
+    -- Only this step can show Apply. Keep full validation for pending evidence.
+    if row.kind=='quest' then
+        local observations=c.step_detection.observations
+        local entries=type(observations)=='table' and observations[key]
+        local evidence=type(entries)=='table' and entries[v.step.id]
+        if type(evidence)~='table' or evidence.status~='pending' then return end
+    end
     for _,pending in ipairs(detector.pending(c,key))do
         local owner=pending.evidence.owner
         local owned=row.kind=='mission' or type(owner)=='string' and owner~='' and
@@ -99,6 +106,17 @@ function M.apply_detected(c,state,row,v,pending)
     local detector,key=detection(row)
     if not detector.apply(c,key,current.step.id)then return false end
     M.selected[row.id]=nil;return true
+end
+-- The overlay reads the saved tally directly for this one displayed step.
+-- No per-frame inventory reads, quest detection or additional model refresh.
+function M.chaosbringer_label(c,state,row)
+    if not row or row.helping or row.completed_hold or row.step_id~='kills' or
+        (row.quest_key or row.key)~='88:28' or (row.kind~='quest' and row.kind~='travel') or
+        not state or state.bound_config~=c or type(state.owner)~='string' or state.owner=='' or
+        require('detector').flag(state,'completed',88,28)==true then return nil end
+    local n=require('chaosbringer_progress').count(c,state)
+    if n>=100 then return '100/100 kills | Confirm in Beadeaux' end
+    return string.format('%d/100 kills | %d left',n,100-n)
 end
 function M.row(c,row,v)
     if not v.preview then return row end

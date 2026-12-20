@@ -308,7 +308,7 @@ local M={records={
 for id,row in pairs(M.records)do
  if not Availability.zone(id)then row.selectable=false;row.scope='unavailable_wotg' end
 end
-function M.normalize(value)return tostring(value or ''):lower():gsub('ghelshba','ghelsba'):gsub('[^a-z0-9]','')end
+function M.normalize(value)return tostring(value or ''):lower():gsub('ghelshba','ghelsba'):gsub('terrigg?an','teriggan'):gsub('[^a-z0-9]','')end
 local aliases={jeuno=246,whitegate=50,alzhabi=48,alzahbi=48,sandy=230,sandoria=230,bastok=234,windurst=241,windy=241,holla=102,dem=108,mea=117,ghelsba=140,ghelshba=140,ghelshbaoutpost=140,fortghelshba=141,dangruf=191,wadi=191}
 function M.available(id)
  local row=M.records[id];return row~=nil and row.selectable==true

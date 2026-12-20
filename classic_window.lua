@@ -1,6 +1,7 @@
 -- Original, FFXI-inspired skins. A window-local ImGui fill; no game assets or hooks.
 local M={}
 M.menu='Current\0Classic Blue\0Classic Slate\0Classic Wine\0\0'
+M.journal_menu='Current\0Classic Blue\0Classic Slate\0Classic Wine\0Original FFXI\0\0'
 local skins={
     [1]={top={.15,.23,.47,1},bottom={.025,.044,.145,1},panel={.050,.082,.190,1},frame={.105,.157,.299,1},hot={.19,.28,.48,1}},
     [2]={top={.22,.25,.30,1},bottom={.060,.075,.104,1},panel={.087,.101,.138,1},frame={.143,.167,.212,1},hot={.23,.28,.36,1}},
@@ -20,12 +21,12 @@ for _,skin in pairs(skins) do
         skin.bands[n]=rgba(a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f,a[3]+(b[3]-a[3])*f)
     end
 end
-function M.ensure(options)
+function M.ensure(options,journal)
     local value=type(options.window_skin)=='table' and options.window_skin[1]
-    if type(value)~='number' or value%1~=0 or value<0 or value>3 then options.window_skin={0} end
+    if type(value)~='number' or value%1~=0 or value<0 or value>(journal and 4 or 3) then options.window_skin={0} end
     return options.window_skin
 end
-function M.get(options) return skins[M.ensure(options)[1]] end
+function M.get(options,journal) return skins[M.ensure(options,journal)[1]] end
 function M.style(color,var,skin)
     var('WindowBorderSize',4,1.5)
     color('WindowBg',2,skin.top);color('ChildBg',3,{.025,.029,.047,.16})

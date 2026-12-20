@@ -3,7 +3,7 @@
 local Tracker=require('tracker')
 local Garden=require('garden_journal')
 local Trace=require('frame_trace')
-local M={interval=0.20}
+local M={interval=0.50} -- Advisory rows only; real receipts and manual-save invalidation stay immediate.
 
 function M.invalidate() M.cached=nil end
 

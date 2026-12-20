@@ -1,0 +1,13 @@
+BCNM tracking in PhoenixQuest
+
+Enter normally with PhoenixQuest loaded. No Start Recording step is required.
+Open /pq bcnm, or choose BCNM ledger in Stats → Combat.
+
+The ledger recognizes classic Beastmen's Seal and Kindred's Seal orb fights
+plus The Wyrmking Descends. It records confirmed wins, party wipes and timeouts.
+An exit without a result is marked Unknown, not a loss. Drops and recipients
+are recorded only when observed. Being in someone else's run does not use
+or charge one of your orbs. Prior runs are not backfilled.
+
+Install: unload PhoenixQuest, replace addons/phoenixquest with the folder in
+this ZIP, and reload. Keep your existing character settings.
