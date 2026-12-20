@@ -139,8 +139,8 @@ function M.detail(i,ctx,key)
     if a.caution then Help.tip(i,a.caution) end
     local tracked={r.tracked}
     if checkbox(i,'seasonal_track_'..key,tracked,'Track in MogJournal','Pin the next unchecked step, then missing rewards. Checklist progress is manual. Hide also removes the pin; Mute only suppresses item alerts.') then S.track(ctx.config,key,tracked[1]);ctx.save() end
-    local dismissed={S.ensure(ctx.config).dismissed[key]==year}
-    if checkbox(i,'seasonal_dismiss_'..key,dismissed,'Hide reminder this season','Hide only this automatic reminder for the current seasonal window. Manual pins, item ownership and route checkmarks remain unchanged.') then S.dismiss(ctx.config,key,dismissed[1]);ctx.save() end
+    local dismissed={year~=nil and S.ensure(ctx.config).dismissed[key]==year}
+    if year and checkbox(i,'seasonal_dismiss_'..key,dismissed,'Hide reminder this season','Hide only this automatic reminder for the current seasonal window. Manual pins, item ownership and route checkmarks remain unchanged.') then S.dismiss(ctx.config,key,dismissed[1]);ctx.save() end
     if P.hidden(ctx.config,'uses',key) then
         i.TextWrapped('Hidden from item suggestions and MogJournal.')
         if button(i,'Show again','seasonal_show_'..key) then P.set(ctx.config,'uses',key,nil);ctx.save() end

@@ -126,12 +126,38 @@ function M.valid_date(value)
     local month,day=math.floor(value/100),value%100
     return month>=1 and month<=12 and day>=1 and day<=month_days[month]
 end
+-- Derive the Japan calendar day from epoch seconds. The Lua host can
+-- return an incomplete os.date table, so do not index it in the HUD.
+local calendar_day,calendar_date,calendar_year
+local function japan_date(now)
+    if now==nil then now=os.time() end
+    if type(now)~='number' or now~=now or now< -11644473600 or now>=253402300800 then return end
+    local day=math.floor((now+9*3600)/86400)
+    if day==calendar_day then return calendar_date,calendar_year end
+    -- Whole Gregorian 400-year cycles always have the same day count.
+    local cycles=math.floor(day/146097)
+    local year,left=1970+cycles*400,day-cycles*146097
+    local function leap(y) return y%4==0 and (y%100~=0 or y%400==0) end
+    local span=leap(year) and 366 or 365
+    while left>=span do
+        left=left-span;year=year+1;span=leap(year) and 366 or 365
+    end
+    local month=1
+    while month<=12 do
+        local days=month_days[month]-(month==2 and span==365 and 1 or 0)
+        if left<days then break end
+        left=left-days;month=month+1
+    end
+    calendar_day,calendar_date,calendar_year=day,month*100+left+1,year
+    return calendar_date,calendar_year
+end
 function M.calendar(c,event,now)
     local e=M.event_by_id[event];if not e then return false,'Unmapped season' end
-    local d=os.date('!*t',(now or os.time())+9*3600);local date=d.month*100+d.day
+    local date,japan_year=japan_date(now)
+    if not date then return false,'Calendar unavailable' end
     local s=M.ensure(c).events[event];local start,finish=s.start[1],s.finish[1]
     local inside=start<=finish and date>=start and date<=finish or start>finish and (date>=start or date<=finish)
-    local year=start>finish and date<=finish and d.year-1 or d.year
+    local year=start>finish and date<=finish and japan_year-1 or japan_year
     local mode=s.availability[1]
     if mode==2 then return false,'Inactive (your confirmation)',year end
     if not inside then return false,'Outside reminder dates',year end
@@ -140,6 +166,7 @@ end
 function M.dismiss(c,key,on,now)
     local a=M.by_key[key];if not a then return false end
     local _,_,year=M.calendar(c,a.event,now)
+    if on and not year then return false end
     M.ensure(c).dismissed[key]=on and year or nil;return true
 end
 local approach={[100]='sandoria',[101]='sandoria',[106]='bastok',[107]='bastok',[115]='windurst',[116]='windurst',[114]='rabao',[125]='rabao'}

@@ -14,6 +14,7 @@ local CQ=require('conquest')
 local ItemCategories=require('item_categories')
 local Completion=require('tracker_completion')
 local Model=require('tracker_frame_model')
+local GameMenu=require('game_menu_focus')
 local CraftVisual=require('craft_visual_ui')
 local BellyRepeat=require('belly_repeat_guidance')
 local M={config=nil,apply_position=true,last_move=0,position_dirty=false,drag=nil}
@@ -181,6 +182,10 @@ function M.draw(ctx)
     if M.config~=ctx.config then M.reset();M.config=ctx.config end
     if not p.enabled[1] then
         Model.invalidate();Completion.reset();finish_hidden(ctx);return
+    end
+    if p.hide_game_menu[1] and GameMenu.open(AshitaCore,ashita and ashita.memory) then
+        -- Skip only this overlay. Detectors, saves and other windows still run.
+        finish_hidden(ctx);return
     end
     local now=os.time();local clock=type(imgui.GetTime)=='function' and imgui.GetTime() or now
     local rows,garden=Model.get(ctx,now,clock)
@@ -458,6 +463,8 @@ function M.settings(ctx)
     Help.tip(imgui,'An on-screen journal for pinned quests, missions, recipes and tracked goals, ENMs and tasks. Flip between pages without changing pins. Crafting can still collapse. Hold Shift and left-drag the journal to move it.')
     if not expanded then return end
     local p=T.ensure(ctx.config)
+    if imgui.Checkbox('Hide MogJournal in game menus',p.hide_game_menu) then ctx.save() end
+    Help.tip(imgui,'Temporarily hides the journal in native FFXI menus. Quest tracking continues. Chat, the macro palette, and quick combat lists do not hide it.')
     Help.fit(imgui,'MogJournal background')
     local bg=Classic.ensure(p,true)
     if imgui.Combo('MogJournal background',bg,Classic.journal_menu) then ctx.save() end
