@@ -44,7 +44,7 @@ end
 local function inputs(ctx,scope,craft,query)
     local c,u=ctx.config,ctx.config.ui
     local out={c,ctx.state and ctx.state.owner or false,c.quest_shares and c.quest_shares.owner or false,
-        c.mog_rank and c.mog_rank.owner or false,scope,craft,query,u.show_crafts[1],u.skillups_only[1],u.skillup_subcrafts[1],u.signable_only[1],Signature.data,u.npc_ingredients[1],Costs.revision(c),Costs.price_map(c),c.vendor_quotes or false,u.material_filter[1]}
+        c.mog_rank and c.mog_rank.owner or false,scope,craft,query,u.show_crafts[1],u.skillups_only[1],u.skillup_subcrafts[1],u.signable_only[1],u.hq_output_filter[1],Signature.data,u.npc_ingredients[1],Costs.revision(c),Costs.price_map(c),c.vendor_quotes or false,u.material_filter[1]}
     for _,name in ipairs(RF.crafts)do
         out[#out+1]=RF.live[name] or false
         for _,key in ipairs({'craft_enabled','craft_enabled_mode','craft_override','craft_levels','craft_support','craft_hq_bonus'})do
@@ -64,7 +64,7 @@ local function visible(row,c,u,counts,scope,craft,query)
     if scope>0 then ok=ok and RF.visible(d,c,craft,row.progress.ready,false) end
     if scope==2 then ok=ok and P.trigger(c,d,counts) end
     if u.skillups_only[1] then ok=ok and select(3,RF.skillup(d,c)) end
-    return not not (ok and (not u.signable_only[1] or Signature.matches(d)) and Costs.visible(c,d,u.npc_ingredients[1]) and RF.material_visible(row.progress,u.material_filter[1]) and row.search:find(query,1,true))
+    return not not (ok and (not u.signable_only[1] or Signature.matches(d)) and Costs.visible(c,d,u.npc_ingredients[1]) and RF.material_visible(row.progress,u.material_filter[1]) and row.search:find(query,1,true) and RF.hq_output_matches(d,c,u.hq_output_filter[1]))
 end
 function M.rows(ctx,scope,craft,query)
     RF.ensure(ctx.config);P.ensure(ctx.config);Costs.ensure(ctx.config)

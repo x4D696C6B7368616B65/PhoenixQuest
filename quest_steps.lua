@@ -16,15 +16,7 @@ end
 local function valid(key) local p,id=split(key);return D.valid(p,id) end
 -- The live objective needs the actual target and district, not just a zone
 -- proximity label. Keep landmarks and map subsections from the authored step.
-function M.location(step,fallback_zone)
-    if not step then return nil end
-    local zone=step.zone or fallback_zone or ''
-    local target=step.where or ''
-    if target~='' and zone~='' then return target..' | '..zone end
-    if target~='' then return target end
-    if zone~='' then return zone end
-    return nil
-end
+M.location=require('step_locations').format
 local function copy_done(done)
     local out={};for k,v in pairs(done or {}) do if v==true then out[k]=true end end;return out
 end
@@ -309,8 +301,19 @@ local cor_route_proofs={
     {'hexagun','cor-hexagun-owned'}, {'hexagun','cor-completed-prior'},
     {'unlock','cor-completed-unlocked'},
 }
+-- Exact later source evidence may bypass obsolete route/preparation guidance
+-- on the next-action card without checking it or granting rank XP.
+local tav_route_proofs={
+ ['112:68']={key={{'floorplans','dialogue-ki-112-68-605'},{'floorplans','dialogue-112-68-228-prior'}}},
+ ['112:69']={step2={{'step4','dialogue-112-69-234-prior'}},step3={{'step4','dialogue-112-69-234-prior'}}},
+ ['112:77']={step3={{'step5','dialogue-112-77-534-prior'},{'step5','dialogue-ki-112-77-704'}}},
+ ['112:81']={step2={{'step5','dialogue-112-81-572-prior'}},step3={{'step5','dialogue-112-81-572-prior'}},step4={{'step5','dialogue-112-81-572-prior'}}},
+ ['112:82']={step2={{'step3','dialogue-journal-112-82-accepted'},{'step3','bounded-journal-112-82-accepted'}}},
+ ['112:83']={step2={{'step3','dialogue-journal-112-83-accepted'},{'step3','bounded-journal-112-83-accepted'}}},
+}
 function M.route_passed(c,state,key,step,r)
-    if not (key=='128:7' and step=='travel' or key=='128:6' and cor_routes[step]) or type(state)~='table' or
+    local tav=tav_route_proofs[key] and tav_route_proofs[key][step]
+    if not (tav or key=='128:7' and step=='travel' or key=='128:6' and cor_routes[step]) or type(state)~='table' or
         type(c)~='table' or state.bound_config~=c or type(state.owner)~='string' or state.owner=='' or
         type(c.mog_rank)~='table' or c.mog_rank.owner~=state.owner then return false end
     local progress=type(c.quest_steps)=='table' and c.quest_steps.progress
@@ -327,7 +330,11 @@ function M.route_passed(c,state,key,step,r)
     if type(overrides)=='table' and overrides[step]==true or type(row)=='table' and row.status=='dismissed' then return false end
     local detection=package.loaded.step_detection
     if not detection or type(detection.applied_no_xp)~='function' then return false end
-    if key=='128:6' then
+    if tav then
+        for _,proof in ipairs(tav)do
+            if detection.applied_no_xp(c,key,proof[1],proof[2])then return true end
+        end
+    elseif key=='128:6' then
         for _,proof in ipairs(cor_route_proofs)do
             if detection.applied_no_xp(c,key,proof[1],proof[2])then return true end
         end

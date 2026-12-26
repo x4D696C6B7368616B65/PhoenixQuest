@@ -1237,4 +1237,5 @@ do
         g.source.license_url='https://creativecommons.org/licenses/by-sa/4.0/'
     end
 end
+require('step_locations').enrich(guides)
 return guides

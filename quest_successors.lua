@@ -6,16 +6,25 @@ local Guides=require('quest_guides')
 local Catalog=require('catalog')
 local M={revision='21dff3a01128c1905fd794ae667429beeae30cb4'}
 M.rules={
+ -- Complete prerequisite + available target are the entire source offer gates.
+ -- No implicit acceptance/pin, and no guessed conquest-tally or fame gates.
+ ['112:75']={revision='197a6cf3092fa21bb08c41b8a24c1358b875bed0',zone=26,from='112:73',label='Ready to continue',action='Speak to Despachiaire for Elderly Pursuits',
+  location='Tavnazian Safehold (K-10, 3rd/top floor) | Despachiaire',source='scripts/quests/otherAreas/Elderly_Pursuits.lua'},
+ ['112:77']={revision='197a6cf3092fa21bb08c41b8a24c1358b875bed0',zone=26,from='112:29',label='Ready to continue',action='Speak to Enaremand for Behind the Smile',
+  location='Tavnazian Safehold (J-7, 3rd/top floor) | Enaremand',source='scripts/quests/otherAreas/Behind_the_Smile.lua'},
+ ['112:78']={revision='197a6cf3092fa21bb08c41b8a24c1358b875bed0',zone=26,from='112:77',label='Ready to continue',action='Speak to Enaremand for Knocking on Forbidden Doors',
+  location='Tavnazian Safehold (J-7, 3rd/top floor) | Enaremand',source='scripts/quests/otherAreas/Knocking_on_Forbidden_Doors.lua'},
+
  ['104:12']={from='104:11',label='Ready to continue',action='Trade Poetic Parchment to Mertaire',
-  location='Mertaire (source x -17, z -61) | Lower Jeuno',source='scripts/quests/jeuno/A_Minstrel_In_Despair.lua',parchment=true},
+  location='Lower Jeuno (I-8) | Mertaire, Merry Minstrel Meadhouse',source='scripts/quests/jeuno/A_Minstrel_In_Despair.lua',parchment=true},
  ['104:20']={from='104:12',label='Ready to continue',action='Examine the Valkurm Song Runes',
-  location='Song Runes (source x -721, z 102) | Valkurm Dunes',source='scripts/quests/jeuno/Path_of_the_Bard.lua'},
+  location='Valkurm Dunes (B-7) | Song Runes',source='scripts/quests/jeuno/Path_of_the_Bard.lua'},
  ['80:19']={from='80:10',label='Ready to start',minimum=10,action="Speak to Balasiel for A Squire's Test II",
-  location="Balasiel (source x -136, z 64) | Southern San d'Oria",source='scripts/quests/sandoria/A_Squires_Test_II.lua'},
+  location="Southern San d'Oria (F-7) | Balasiel",source='scripts/quests/sandoria/A_Squires_Test_II.lua'},
  ['80:29']={from='80:19',label='Ready to start',configured_level=true,action="Speak to Balasiel and agree to undertake A Knight's Test",
-  location="Balasiel (source x -136, z 64) | Southern San d'Oria",source='scripts/quests/sandoria/A_Knights_Test.lua'},
+  location="Southern San d'Oria (F-7) | Balasiel",source='scripts/quests/sandoria/A_Knights_Test.lua'},
  ['104:19']={from='104:5',label='Ready to continue',configured_level=true,action='Speak to Brutus and finish the Beastmaster scene',
-  location='Brutus (source x -55, z 95) | Upper Jeuno',source='scripts/quests/jeuno/Path_of_the_Beastmaster.lua'},
+  location='Upper Jeuno (G-7) | Brutus, chocobo stables',source='scripts/quests/jeuno/Path_of_the_Beastmaster.lua'},
 }
 local runs=setmetatable({},{__mode='k'})
 local keys={};for key in pairs(M.rules)do keys[#keys+1]=key end;table.sort(keys)
@@ -92,6 +101,7 @@ function M.evaluate(c,state,key)
  if not a or not d then return 'unknown','Waiting for fresh active and completed quest sections' end
  if not before then return 'unknown','Prerequisite journal is unconfirmed' end
  if not run.context then return 'unknown','Waiting for current character context' end
+ if rule.zone and run.context.zone~=rule.zone then return 'unknown','Visit Tavnazian Safehold to verify access' end
  if rule.configured_level then
   -- There is no verified deployed-config provider in this client. A displayed
   -- minimum, manual override or public default cannot fill this evidence gap.
@@ -145,7 +155,7 @@ function M.describe(c,state,event,counts)
  local rule=M.rules[event.key]
  local row={kind='quest_successor',id='quest_successor:'..event.key,key=event.key,owner=event.owner,session=event.session,epoch=event.epoch,
   title=Catalog[event.key] or event.key,label=rule.label,
-  objective=rule.action,location=rule.location,source_revision=M.revision}
+  objective=rule.action,location=rule.location,source_revision=rule.revision or M.revision}
  if rule.parchment then
   -- Flat totals may include storage; only the coherent own Inventory scan can
   -- establish that a trade item is carried. Cached alt stock is never consulted.
@@ -157,7 +167,7 @@ function M.describe(c,state,event,counts)
    row.hint='Poetic Parchment was not in scanned bags; some bags are unread. Check before recovering a copy.'
   else
    row.objective='Recover Poetic Parchment at the Buburimu Song Runes'
-   row.location='Song Runes (source x -244, z -280) | Buburimu Peninsula'
+   row.location='Buburimu Peninsula (G-9, via G-10 shallows) | Song Runes'
    row.hint='Trade one Sheet of Parchment there, then return the Poetic Parchment to Mertaire in Lower Jeuno.'
   end
  end

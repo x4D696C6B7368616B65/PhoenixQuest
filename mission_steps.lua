@@ -88,7 +88,7 @@ function M.objective(c,key)
     local v=M.view(c,key);if not v then return nil end
     if v.needs_route then return 'Choose your 2-3 destination order in Missions.',nil,'Route not selected' end
     local progress=v.done..'/'..v.total..' Steps Checked'
-    if v.next_step then return v.next_step.title,v.next_step.zone,progress,v.next_step end
+    if v.next_step then return v.next_step.title,require('step_locations').format(v.next_step),progress,v.next_step end
     return v.guide.terminal and 'Story epilogue reached; see mission details.' or 'Checklist finished; check the game journal.',nil,progress
 end
 return M

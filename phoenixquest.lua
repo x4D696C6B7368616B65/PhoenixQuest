@@ -1,7 +1,7 @@
 require('common')
 addon.name='phoenixquest'
 addon.author='Phoenix Quest'
-addon.version='0.44.298'
+addon.version='0.44.322'
 addon.desc='Read-only quest and mission detection, goals and inventory HUD'
 local detector=require('detector')
 local navigation_save=require('navigation_save')
@@ -46,6 +46,7 @@ local fish_counter=require('fish_counter')
 local step_detection=require('step_detection')
 local chocobo_wounds_detection=require('chocobo_wounds_detection')
 local mission_step_detection=require('mission_step_detection')
+require('dialogue_checkpoint_detection')
 local mission_chain=require('mission_chain')
 local support_job_detection=require('support_job_detection')
 local paladin_detection=require('paladin_detection')
@@ -204,6 +205,7 @@ local function save()
 end
 save=require('frame_trace').wrap('save',save)
 settings.register('settings','phoenixquest_settings',function(s)
+    require('mission_fight_history').zone_changed(config,os.time());require('quest_fight_history').zone_changed(config,os.time())
     require('job_life_host').reset(config) -- No transient revival attribution survives settings reload.
     require('chaosbringer_progress').reset()
     require('progression_handoff_host').reset(config)
@@ -279,7 +281,7 @@ local city_flames,city_headlines,city_capture=require('city_acceptance_history')
 mog_rank.bind(config,journal_cache.owner(settings))
     recommendations.bind(config,journal_cache.owner(settings))
     rank_boost.bind(config,os.time())
-    mog_rank.end_preview(config);mog_rank.reset_live();mog_rank.baselines={};travel_xp.reset();zone_visits.reset();mastery.reset();require('craft_history').reset();gathering.reset();garden.reset();nm_observer.reset();require('bcnm_ledger').reset();monster_journal.reset();life.pause(true);pets.reset();require('pet_deaths').reset();chatter.reset();commerce.reset();party_parse.reset()
+    mog_rank.end_preview(config);mog_rank.reset_live();mog_rank.baselines={};travel_xp.reset();zone_visits.reset();mastery.reset();require('craft_history').reset();gathering.reset();garden.reset();nm_observer.reset();require('bcnm_ledger').reset();require('battle_atlas_assault').reset(config);require('battle_atlas_nyzul').reset(config);monster_journal.reset();life.pause(true);pets.reset();require('pet_deaths').reset();chatter.reset();commerce.reset();party_parse.reset()
     life.reset();chatter.reset();pets.reset();require('pet_deaths').reset();commerce.reset();party_parse.reset();journal_dirty=mog_rank.refresh(config,state,os.time());share_notice=false
 end)
 local function item_name(id)
@@ -377,7 +379,7 @@ local function scan()
     if not player_ok or not player_ready then require('loose_sam_reminder_detection').reset()end
     if not player_ok or not player_ready then require('pledge_detection').reset()end
     if scan_modules.rank_boost.update(config,os.time(),player_ok and player_ready)then journal_dirty=true end
-    if player_ok and not player_ready then if scan_modules.life.timer_pending(config)then save()end;scan_modules.item_chat.reset(chat_tracker);counts=nil;item_matches={};last_scan=os.time();scan_modules.xp_rings.reset_live();require('town_prep').reset();scan_modules.mog_rank.reset_live();scan_modules.mastery.reset();require('craft_history').reset();scan_modules.gathering.reset();scan_modules.garden.reset();scan_modules.nm_observer.reset();require('bcnm_ledger').reset();scan_modules.monster_journal.reset();scan_modules.life.pause(true);scan_modules.pets.reset();require('pet_deaths').reset();scan_modules.chatter.reset();scan_modules.commerce.reset();scan_modules.party_parse.reset();return end
+    if player_ok and not player_ready then if require('mission_fight_history').zone_changed(config,os.time())then journal_dirty=true end;if require('quest_fight_history').zone_changed(config,os.time())then journal_dirty=true end;if scan_modules.life.timer_pending(config)then save()end;scan_modules.item_chat.reset(chat_tracker);counts=nil;item_matches={};last_scan=os.time();scan_modules.xp_rings.reset_live();require('town_prep').reset();scan_modules.mog_rank.reset_live();scan_modules.mastery.reset();require('craft_history').reset();scan_modules.gathering.reset();scan_modules.garden.reset();scan_modules.nm_observer.reset();require('bcnm_ledger').reset();require('battle_atlas_assault').reset(config);require('battle_atlas_nyzul').reset(config);scan_modules.monster_journal.reset();scan_modules.life.pause(true);scan_modules.pets.reset();require('pet_deaths').reset();scan_modules.chatter.reset();scan_modules.commerce.reset();scan_modules.party_parse.reset();return end
     if scan_modules.wait_timers.refresh(config,AshitaCore,os.time()) then save() end
     local inv=AshitaCore:GetMemoryManager():GetInventory()
     local counter_ok,counter=inventory_update_counter(inv)
@@ -422,6 +424,11 @@ local function scan()
     require('quest_pipeline_trace').source(config,'refresh')
     if scan_modules.step_detection.refresh(config,state,AshitaCore,progress_context,os.time())then journal_dirty=true end
     if require('mission_step_detection').refresh(config,state,AshitaCore,progress_context,os.time())then journal_dirty=true end
+    if progress_context and progress_context.owner==state.owner then
+        local ok,player=pcall(function()return AshitaCore:GetMemoryManager():GetPlayer()end)
+        if ok and require('dialogue_checkpoint_detection').refresh(config,state,progress_context,player,os.time())then journal_dirty=true end
+    end
+
     require('immortal_handover_detection').tick(config,state,AshitaCore,progress_context,os.time())
     if require('mission_step_detection').early_refresh(config,state,AshitaCore,progress_context,os.time())then journal_dirty=true end
     if scan_modules.stash_sam_detection.refresh(config,state,AshitaCore,progress_context,os.time())then journal_dirty=true end
@@ -549,7 +556,7 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
     if not e and (ingress_id==0x00A or ingress_id==0x00B)then recommendations.cancel_login()end
     if not normalized then travel_xp.reset_receiver()end
     if not normalized then require('waoud_answer_coach').reset()end
-    mog_sync.adapter('in',e,os.time(),packet_reason);if not e then return end
+    mog_sync.adapter('in',e,os.time(),packet_reason);if not e then require('cop_lost_city_detection').reset();require('dialogue_checkpoint_detection').invalid(rejected_snapshot,false);return end
     -- Read Sanction against the pre-bind owner; never repair ownership to accept a receipt.
     if e.id==0x02A and require('sanction_activity').incoming(config,e,AshitaCore,fame.context(AshitaCore,settings),os.time())then journal_dirty=true end
     local prepare_journal=require('packet_journal_work').required(e,config,state,journal_cache.owner(settings))
@@ -667,6 +674,7 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
                 if progression_context and mission_chain.before(journal_config,state,e,journal_owner,now)then journal_dirty=true end
                 reward_updated=reward.apply_journal_before(reward_handle)
                 journal_updated=require('detector').ingest(state,e)
+                if journal_updated and require('battle_atlas_assault').journal(journal_config,state,e,journal_owner,now) then journal_dirty=true end
                 if journal_updated and journal_cache.capture(state,journal_config)then journal_dirty=true end
                 reward_updated=reward.apply_journal_after(reward_handle,journal_updated) or reward_updated
             end
@@ -683,6 +691,12 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
     if reward_updated then journal_dirty=true end
     if journal_admitted then
         if journal_updated and progression_context and mission_chain.incoming(config,state,e,journal_cache.owner(settings),os.time())then journal_dirty=true end
+        if e.id==0x032 or e.id==0x034 or e.id==0x052 or e.id==0x00A or e.id==0x00B then
+            if mission_step_detection.lost_city_incoming(config,state,e,fame.context(AshitaCore,settings),os.time()) then journal_dirty=true end
+        end
+        if e.id==0x032 or e.id==0x034 or e.id==0x052 or e.id==0x056 or e.id==0x00A or e.id==0x00B then
+            if require('dialogue_checkpoint_detection').incoming(config,state,e,fame.context(AshitaCore,settings),os.time())then journal_dirty=true end
+        end
         if mission_step_detection.incoming(config,state,e,journal_cache.owner(settings),os.time(),(e.id==0x032 or e.id==0x034 or e.id==0x056) and fame.context(AshitaCore,settings) or nil,AshitaCore)then journal_dirty=true end
         if e.id==0x032 or e.id==0x034 or e.id==0x056 or e.id==0x055 or e.id==0x02A or e.id==0x052 or e.id==0x00A or e.id==0x00B then
             if mission_step_detection.handover_incoming(config,state,e,AshitaCore,require('toau_unlock_detection').journal_context(AshitaCore,settings),os.time())then journal_dirty=true end
@@ -769,13 +783,49 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
         if e.id==0x00E and life.pirate_incoming(config,e,context,now)then journal_dirty=true end
         if (e.id==0x00E or e.id==0x029) and monster_journal.incoming(config,e,context,now)then journal_dirty=true end
     end
+    -- Exact instanced story receipts: one lazy, owner/zone-checked context for
+    -- both observers, and no per-frame roster polling.
+    if e.id==0x02A or e.id==0x032 or e.id==0x034 then
+        local Mission=require('mission_fight_history')
+        local Quest=require('quest_fight_history')
+        local mw,qw=Mission.wants(e),Quest.wants(e)
+        if mw or qw then
+            local cx=require('bcnm_ledger').context(AshitaCore,settings,'receipt')
+            if cx and state.owner==cx.owner and state.bound_config==config then
+                local now=os.time()
+                if mw and Mission.zone_supported(cx.zone) and Mission.incoming(config,state,e,cx,now)then journal_dirty=true end
+                if qw and Quest.zone_supported(cx.zone) and Quest.incoming(config,state,e,cx,now)then journal_dirty=true end
+            end
+        end
+    elseif e.id==0x029 then
+        local Field=require('story_field_fight_history')
+        if Field.wants(e)then
+            local cx=require('bcnm_ledger').context(AshitaCore,settings)
+            if cx and state.owner==cx.owner and state.bound_config==config and Field.incoming(config,state,e,cx,os.time())then journal_dirty=true end
+        end
+    end
+    if e.id==0x02A or e.id==0x032 or e.id==0x034 then
+        local E=require('battle_atlas_enm_observer')
+        if E.wants(e) then
+            local ctx=require('bcnm_ledger').context(AshitaCore,settings,e.id==0x02A and 'receipt' or 'scene')
+            if ctx and E.zone_supported(ctx.zone) and E.incoming(config,e,ctx,os.time()) then journal_dirty=true end
+        end
+    end
+    if e.id==0x027 or e.id==0x02A or e.id==0x034 then
+        local N=require('battle_atlas_nyzul')
+        if N.wants(e) and N.incoming(config,e,require('bcnm_ledger').context(AshitaCore,settings,'receipt'),os.time())then journal_dirty=true end
+    end
+    if e.id==0x02A then
+        local A=require('battle_atlas_assault')
+        if A.wants(e) and A.incoming(config,state,e,require('bcnm_ledger').context(AshitaCore,settings,'receipt'),os.time())then journal_dirty=true end
+    end
     if ((e.id==0x032 or e.id==0x034 or e.id==0x02A) and require('bcnm_ledger').wants(e))
         or ((e.id==0x029 or e.id==0x038 or e.id==0x0D2 or e.id==0x0D3) and require('bcnm_ledger').wants_live(config,e)) then
         local L=require('bcnm_ledger')
         local mode=e.id==0x02A and 'receipt' or (e.id==0x032 or e.id==0x034) and 'scene' or (e.id==0x038 or e.id==0x0D2) and 'target' or nil
         local cx=mode and fame.context(AshitaCore,settings)
         if not mode or cx and L.zone_supported(cx.zone) then
-            local ctx=mode=='scene' and cx or L.context(AshitaCore,settings,mode)
+            local ctx=L.context(AshitaCore,settings,mode)
             if L.incoming(config,e,ctx,os.time())then journal_dirty=true end
         end
     end
@@ -842,7 +892,7 @@ ashita.events.register('packet_in','phoenixquest_quest_packet',require('frame_tr
     if step_detection.ingest(config,e,os.time()) then save() end
     if wildcat_observer.incoming(config,state,e,os.time()) then save() end
     require('quest_pipeline_trace').finish(config)
-    if (e.id==0x00A or e.id==0x00B) and not e.injected and not e.blocked then guild_reward_goals.reset();if life.timer_pending(config)then save()end;if rank_boost.pause(config,os.time())then journal_dirty=true end;counts=nil; last_scan=0; recipe_filter.reset(); conquest.reset(); recurring.reset_live(); travel.reset_live(); progression.reset_live();xp_rings.reset_live();require('town_prep').reset();mog_rank.reset_live();mastery.reset();require('craft_history').reset();gathering.reset();garden.reset();nm_observer.reset();require('bcnm_ledger').reset();monster_journal.reset();life.pause(true);pets.reset();require('pet_deaths').reset();chatter.reset();commerce.reset();party_parse.reset()end
+    if (e.id==0x00A or e.id==0x00B) and not e.injected and not e.blocked then require('battle_atlas_assault').zone_changed(config);require('battle_atlas_nyzul').reset(config);if require('battle_atlas_enm_observer').zone_changed(config,os.time())then journal_dirty=true end;if require('mission_fight_history').zone_changed(config,os.time())then journal_dirty=true end;if require('quest_fight_history').zone_changed(config,os.time())then journal_dirty=true end;guild_reward_goals.reset();if life.timer_pending(config)then save()end;if rank_boost.pause(config,os.time())then journal_dirty=true end;counts=nil; last_scan=0; recipe_filter.reset(); conquest.reset(); recurring.reset_live(); travel.reset_live(); progression.reset_live();xp_rings.reset_live();require('town_prep').reset();mog_rank.reset_live();mastery.reset();require('craft_history').reset();gathering.reset();garden.reset();nm_observer.reset();require('bcnm_ledger').reset();monster_journal.reset();life.pause(true);pets.reset();require('pet_deaths').reset();chatter.reset();commerce.reset();party_parse.reset()end
 end))
 ashita.events.register('packet_out','phoenixquest_wildcat_finish',function(e)
     mog_sync.ingress('out',e,os.time())
@@ -869,10 +919,12 @@ ashita.events.register('packet_out','phoenixquest_wildcat_finish',function(e)
         end
     end
     e=normalized
-    mog_sync.adapter('out',e,os.time(),packet_reason);if not e then require('immortal_handover_detection').invalid(rejected_snapshot,true);require('quest_ingress_guard').invalid_stash_outgoing(rejected_snapshot);require('waoud_answer_coach').reset();return end
+    mog_sync.adapter('out',e,os.time(),packet_reason);if not e then require('cop_lost_city_detection').reset();require('dialogue_checkpoint_detection').invalid(rejected_snapshot,true);require('immortal_handover_detection').invalid(rejected_snapshot,true);require('quest_ingress_guard').invalid_stash_outgoing(rejected_snapshot);require('waoud_answer_coach').reset();return end
     mog_sync.observe('out',e,os.time())
     if e.id==0x0B5 and chatter.outgoing(config,e,fame.context(AshitaCore,settings),os.time())then journal_dirty=true end
     if (e.id==0x01A or e.id==0x0E7) and require('job_life_host').outgoing(config,e,AshitaCore,settings,os.time())then journal_dirty=true end
+    if e.id==0x05B then require('dialogue_checkpoint_detection').outgoing(config,state,e,fame.context(AshitaCore,settings),os.time())end
+    if e.id==0x05B then mission_step_detection.lost_city_outgoing(config,state,e,fame.context(AshitaCore,settings),os.time()) end
     if e.id==0x05B then require('immortal_handover_detection').outgoing(config,state,e,AshitaCore,require('toau_unlock_detection').journal_context(AshitaCore,settings),os.time())end
     if e.id==0x01A and require('bcnm_ledger').is_live(config) then
         local L=require('bcnm_ledger');L.touch(config,e,L.context(AshitaCore,settings,'target'),os.time())
@@ -937,12 +989,15 @@ ashita.events.register('text_in','phoenixquest_wildcat_badge',function(e)
     if not context or context.player~=settings.name then return end
     if wildcat_badge.incoming(config,state,e,context,os.time()) then journal_dirty=true end
 end)
-ashita.events.register('unload','phoenixquest_save',function()require('toau_prior_scene_detection').reset();stash_sam_detection.reset();quest_inventory_checkpoints.reset();require('npc_model_glow').clear(AshitaCore);require('job_life_host').reset(config);mog_rank.reset_live();require('craft_item_icons').reset();require('ffxi_window_skin').reset();npc_quest_markers:stop('Unloaded');npc_marker_projection:stop('Unloaded');require('progression_handoff_host').reset(config);require('immortal_handover_detection').reset();travel_xp.reset_receiver();currency_ledger_host.reset();guild_reward_goals.reset();zone_history.reset('unload');require('trail_markings').reset();require('invite_sound').stop();demo.stop();life.pause(false);rank_boost.pause(config,os.time());save()end)
+ashita.events.register('unload','phoenixquest_save',function()require('mission_fight_history').zone_changed(config,os.time());require('quest_fight_history').zone_changed(config,os.time());require('toau_prior_scene_detection').reset();stash_sam_detection.reset();quest_inventory_checkpoints.reset();require('npc_model_glow').clear(AshitaCore);require('job_life_host').reset(config);mog_rank.reset_live();require('craft_item_icons').reset();require('ffxi_window_skin').reset();npc_quest_markers:stop('Unloaded');npc_marker_projection:stop('Unloaded');require('progression_handoff_host').reset(config);require('immortal_handover_detection').reset();travel_xp.reset_receiver();currency_ledger_host.reset();guild_reward_goals.reset();zone_history.reset('unload');require('trail_markings').reset();require('invite_sound').stop();demo.stop();life.pause(false);rank_boost.pause(config,os.time());save()end)
 local help={
     '/pq status | savestatus | regions | logs | ports | hud | show | hide',
     '/pq frametrace start | stop | report (temporary CPU timing diagnostics)',
     '/pq perf quiet | normal | status (session-only display isolation; tracking stays on)',
     '/pq missions (open mission stories in the same window)',
+    '/pq atlas [missions|quests|cop|bcnm|ksnm|enm|assault|nyzul] (unified progression atlas)',
+    '/pq questtree (visual prerequisite quest progression)',
+    '/pq missiontree [sandy|bastok|windy|zilart|cop|toau] (visual mission progress)',
     '/pq items [name or ID] | craft (item catalog / crafting)',
     '/pq gp (guild-point NPC readings and daily turn-in quantities)',
     '/pq gear [JOB] (leveling gear and AF roadmap)',
@@ -969,9 +1024,11 @@ local help={
     '/pq route [destination] (plan travel from your current zone)',
     '/pq markertest start|stop|status (explicit NPC projection diagnostic; not quest markers)',
     '/pq glowtest (local NPC priority and color preview; no live rendering)',
+    '/pq glowstatus (current mission NPC and native renderer diagnostic)',
+    '/pq dialoguestatus (recent NPC scene receipt diagnosis)',
     '/pq markers show|hide|status; /pq markers pulse on|off (target-only !; default on)',
     '/pq markers style classic|glow|sparkle | size 14-32 | brightness 40-100 | speed 0.5-2 | reset',
-    '/pq mogjournal [show|hide|lock|unlock|next|prev|size 1-12] (objective overlay; alias: tracker)',
+    '/pq mogjournal [show|hide|lock|unlock|next|prev|size 1-12] (objective overlay; aliases: mj, tracker)',
     'Regions: sandy, bastok, windy, jeuno, other, outlands, toau, wotg',
     '/pq list <region> [active|completed]',
     '/pq check <region> <quest-id>',
@@ -1006,10 +1063,18 @@ ashita.events.register('command','phoenixquest_commands',function(e)
     elseif op=='chaosbringer' then
         local line,changed=require('chaosbringer_progress').command(config,state,AshitaCore,settings,args[2],args[3]);msg(line)
         if changed then save()end
+    elseif op=='questtree' or op=='qt' then
+        require('progression_atlas_hub').open(config,'quests')
+    elseif op=='atlas' or op=='battleatlas' then
+        if not require('progression_atlas_hub').command(config,args[2])then msg('Usage: /pq atlas [missions|quests|cop|bcnm|ksnm|enm|assault|nyzul]') end
     elseif op=='bcnm' then
         local lines,changed=require('bcnm_ledger').command(config,args,require('bcnm_ledger').context(AshitaCore,settings),os.time())
         for _,line in ipairs(lines)do msg(line)end
         if changed then save()end
+    elseif op=='dialoguestatus' then
+        for _,line in ipairs(require('dialogue_checkpoint_detection').diagnostic(fame.context(AshitaCore,settings)))do msg(line)end
+    elseif op=='glowstatus' then
+        for _,line in ipairs(require('npc_model_glow').diagnostic(AshitaCore,settings,config,state,os.time()))do msg(line)end
     elseif op=='glowtest' then
         ui.open_glow_test(config)
     elseif op=='markertest' then
@@ -1209,6 +1274,10 @@ ashita.events.register('command','phoenixquest_commands',function(e)
         end
         config.visible[1]=true;ui.tab='Tasks';ui.task_view='Gear';ui.task_menu=false
         config.ui.navigation.tab='Tasks';config.ui.navigation.task_view='Gear';save()
+    elseif op=='missiontree' or op=='mt' then
+        local group=args[2] and args[2]:lower()
+        local aliases={sandy='sandoria',windy='windurst',zm='zilart',pm='cop',au='toau'}
+        if not require('progression_atlas_hub').open(config,'missions',aliases[group] or group) then msg('Usage: /pq missiontree [sandy|bastok|windy|zilart|cop|toau]') end
     elseif op=='missions' then
         config.visible[1]=true;ui.tab='Missions';config.ui.navigation.tab='Missions';save()
     elseif op=='logs' or op=='regions' then
@@ -1298,7 +1367,7 @@ ashita.events.register('command','phoenixquest_commands',function(e)
     elseif op=='item' then
         if not p or p%1~=0 or p<1 or p>65535 then msg('Usage: /pq item <item-id>'); return end
         scan(); msg(item_name(p)..': '..(counts and tostring(counts[p] or 0) or 'unknown')..' across bags '..inventory.location(counts,p))
-    elseif op=='tracker' or op=='mogjournal' then
+    elseif op=='tracker' or op=='mogjournal' or op=='mj' then
         local h=tracker.ensure(config);local action=args[2]
         if action=='next' or action=='prev' then tracker_ui.page(action=='next' and 1 or -1,config);return
         elseif action=='size' then
@@ -1341,6 +1410,9 @@ ashita.events.register('d3d_present','phoenixquest_hud',require('frame_trace').w
         if garden_changed then journal_dirty=true end
         if garden_warning then msg(garden_warning) end
         if require('bcnm_ledger').tick(config,os.time())then journal_dirty=true end
+        if require('battle_atlas_enm_observer').tick(config,os.time())then journal_dirty=true end
+        if require('mission_fight_history').tick(config,os.time())then journal_dirty=true end
+        if require('quest_fight_history').tick(config,os.time())then journal_dirty=true end
         if journal_dirty or life.timer_due(config,os.time())then
             if save()then journal_dirty=false end
         end
@@ -1361,6 +1433,37 @@ ashita.events.register('d3d_present','phoenixquest_hud',require('frame_trace').w
         return live and live.owner==state.owner and live or nil
     end
     ctx.card_demo_context=ctx.garden_plan_context
+    ctx.battle_context=function()return require('bcnm_ledger').context(AshitaCore,settings,'receipt')end
+    -- Exact native acquisition links, never perform a purchase or game input.
+    -- Retain Job Tree selection so Back returns to the same spell node.
+    local function hide_job_tree()
+        local tree=package.loaded.job_tree_ui
+        if tree then tree.visible[1]=false end
+    end
+    ctx.return_job_tree=function()
+        local tree=require('job_tree_ui')
+        return tree.open(config,tree.state and tree.state.job)
+    end
+    ctx.open_battle_reward=function(id,group)
+        if require('progression_atlas_hub').open_reward(config,ctx,id,group)then hide_job_tree();return true end
+        return false
+    end
+    ctx.open_item_source=function(id,kind,target,zone)
+        if require('item_acquisition_ui').open(config,id,kind,target,zone)then hide_job_tree();return true end
+        return false
+    end
+    ctx.mission_tree_key_snapshot=function(ids)
+        local first=ctx.garden_plan_context();if not first then return nil end
+        local ok,held=pcall(function()
+            local player=AshitaCore:GetMemoryManager():GetPlayer()
+            if player:GetIsZoning()~=0 then return nil end
+            local result={}
+            for _,id in ipairs(ids)do if player:HasKeyItem(id)==true then result[id]=true end end
+            return result
+        end)
+        local after=ctx.garden_plan_context()
+        if ok and held and after and after.owner==first.owner and after.zone==first.zone then return held end
+    end
     -- One lazy, current sample for all pinned BLU use-level labels in this draw.
     -- The existing active-job fields are distinct from the unrestricted roster.
     ctx.blue_level_context=function()
@@ -1407,6 +1510,10 @@ ashita.events.register('d3d_present','phoenixquest_hud',require('frame_trace').w
         do
             local tree=package.loaded.job_tree_ui
             if tree and tree.visible[1] then require('frame_trace').call('job_tree_draw',tree.draw,require('imgui'),ctx) end
+            local atlas=package.loaded.progression_atlas_hub
+            if atlas and atlas.visible[1] then require('frame_trace').call('progression_atlas_draw',atlas.draw,require('imgui'),ctx) end
+            local acquisition=package.loaded.item_acquisition_ui
+            if acquisition and acquisition.visible[1] then require('frame_trace').call('item_acquisition_draw',acquisition.draw,require('imgui'),ctx) end
         end
         local invitation_open=require('invite_notifications_ui').draw(require('imgui'),ctx)
         local discovery_open=require('rank_celebration_ui').popup(require('imgui'),ctx,invitation_open)

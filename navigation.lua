@@ -1,7 +1,7 @@
 -- Character-owned navigation. Search text and page offsets stay temporary.
 local M={}
 local tabs={Stats=true,Themes=true,Notifications=true,Crafting=true,Items=true,Pinned=true,Quests=true,Missions=true,Tasks=true,Settings=true}
-local views={['Battle Momentum']=true,['Money & trade']=true,['Party parse']=true,['Chat ranks']=true,['Pets & chocobos']=true,['Mog House']=true,['Mog life']=true,Gardening=true,['Activity ranks']=true,['NM journal']=true,['Monster journal']=true,['Treasures & relics']=true,['Skills & gathering']=true,TeleTaxi=true,['PhoenixQuest rank']=true,Travel=true,Gear=true,Progress=true,Fame=true,['Shared quests']=true,['Daily / weekly']=true,Shopping=true,Chocobos=true,Seasonal=true,['XP rings']=true}
+local views={['Battle Atlas']=true,['Battle Momentum']=true,['Money & trade']=true,['Party parse']=true,['Chat ranks']=true,['Pets & chocobos']=true,['Mog House']=true,['Mog life']=true,Gardening=true,['Activity ranks']=true,['NM journal']=true,['Monster journal']=true,['Treasures & relics']=true,['Skills & gathering']=true,TeleTaxi=true,['PhoenixQuest rank']=true,Travel=true,Gear=true,Progress=true,Fame=true,['Shared quests']=true,['Daily / weekly']=true,Shopping=true,Chocobos=true,Seasonal=true,['XP rings']=true}
 local function integer(v,max,default)
     return type(v)=='number' and v==v and v%1==0 and v>=0 and v<=max and v or default
 end

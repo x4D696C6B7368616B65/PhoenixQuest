@@ -143,7 +143,32 @@ function M.tracker_rows(c,state)
         if pinned==true and r then
             local s=M.status(state,key)
             local assist=require('mission_assist');local helping=assist.helping(c,key)
-            if helping or not s.completed or s.current then
+            local waiting=not helping and require('mission_chain').waiting_city(c,state,key)
+            if waiting then
+                local v=Steps.view(c,key);local names={}
+                for _,choice in ipairs(waiting)do names[#names+1]=choice.number..' '..choice.name end
+                local objective='Accept the next city mission when ready'
+                local detail='Choose at your mission guard or designated story NPC: '..table.concat(names,' / ')..'. Rank and rank points may be required; no next mission is assumed active.'
+                local location=Data.campaign_by_key[r.group].name
+                -- Coming of Age explicitly gates Lightbringer behind a real
+                -- post-log timed city scene. Keep that step visible instead
+                -- of telling the player to seek a still-blocked new mission.
+                if key=='sandoria:20' and v and not v.checked.followup then
+                    for _,step in ipairs(v.steps)do if step.id=='followup' then
+                        objective=step.title;detail=step.text..' Check the step in mission details after the scene.'
+                        location=require('step_locations').format(step);break
+                    end end
+                elseif #waiting==1 then
+                    local guide=Steps.guides[waiting[1].key];local start=guide and guide.steps[1]
+                    if start then
+                        objective='Next: '..names[1]..' — '..start.title
+                        location=require('step_locations').format(start) or location
+                        detail=(start.text or detail)..' The journal will switch the pin only once this assignment is actually current.'
+                    end
+                end
+                out[#out+1]={id='mission:'..key,key=key,kind='mission',title=r.number..' '..r.name,
+                    detail=detail,objective=objective,location=location,progress='COMPLETED | Awaiting next accepted mission',waiting_city=true}
+            elseif helping or not s.completed or s.current then
                 local model=helping and assist or Steps
                 local v=model.view(c,key);local objective,location,progress,step
                 if v then objective,location,progress,step=model.objective(c,key) end
@@ -152,7 +177,7 @@ function M.tracker_rows(c,state)
                 local anchor=v and not v.needs_route and (step or v.steps[#v.steps])
                 out[#out+1]={id='mission:'..key,key=key,kind='mission',skipped=s.skipped,title=(helping and '<* HELPING *> ' or '')..r.number..' '..r.name,
                     helping=helping,shared=assist.visible(c,state,key),badge=helping and '* MISSION GUIDE *' or nil,step_id=anchor and anchor.id or nil,
-                    hint=step and step.hint,objective=objective or M.hint(r),location=location or Data.campaign_by_key[r.group].name,
+                    detail=step and step.text,hint=step and step.hint,objective=objective or M.hint(r),location=location or Data.campaign_by_key[r.group].name,
                     progress=(helping and 'HELPING' or s.label)..(progress and ' | '..progress or '')}
             end
         end

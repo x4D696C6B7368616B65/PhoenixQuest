@@ -6,7 +6,7 @@ local Theme=require('theme')
 local M={}
 local Visual=require('craft_visual_ui')
 local function line(imgui,color,text)
-    imgui.PushStyleColor(0,color);imgui.TextWrapped(text);imgui.PopStyleColor()
+    imgui.PushStyleColor(0,color);Help.literal(imgui,tostring(text),true);imgui.PopStyleColor()
 end
 local hq_help='Phoenix reference: T1 / T2 / T3 are HQ chance brackets at +11 / +31 / +51 effective skill above every required cap. The lowest margin sets the bracket. On a successful HQ roll, T0 can roll HQ1, T1 can upgrade to HQ2, and T2 or T3 can upgrade to HQ3; the recipe can map multiple results to the same item and quantity. Base rates are conditional on a successful synth before other HQ modifiers.'
 local ceiling_help='Phoenix reference ceiling: 100 base + 2 guild equipment + 3 advanced support + 1 matching Moghancement. Cooking can add Hocho (+3, NIN 57, main hand). A signboard and other matching furniture do not stack. One guild support and one Moghancement can be active. Multicraft ceilings are upper bounds; shared specialization can lower what is attainable.'
@@ -76,6 +76,11 @@ function M.outputs(imgui,ctx,d)
     Help.tip(imgui,'HQ1 / HQ2 / HQ3 are output ranks, separate from HQ chance tiers. T2 and T3 can roll HQ3; T1 tops out at HQ2 and T0 at HQ1. A chance tier does not guarantee an output rank. These are upstream recipe outputs; PhoenixXI differences are possible.')
     Visual.prefix(imgui,d.result_id,ctx.item_name(d.result_id))
     line(imgui,c.muted,string.format('NQ | %s x%d | %s',ctx.item_name(d.result_id),d.yield_count,Signature.label(d.result_id)))
+    local food=require('food').get(ctx.config,d.result_id)
+    if food then
+        line(imgui,c.text,food.text..' | '..require('food').duration(food.duration))
+        Help.tip(imgui,food.origin..' | '..(food.note or ''))
+    end
     for tier=1,3 do
         local result=d.hq_outputs and d.hq_outputs[tier]
         if result then Visual.prefix(imgui,result.id,result.name)end

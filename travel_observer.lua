@@ -73,6 +73,17 @@ end
 -- Published Phoenix Whitegate Runic Portal event 101 passes the player's saved
 -- Runic Portal mask as event argument 2. Azouph event 131 is the registered
 -- field return menu (124 is the first-use offer, not a completed unlock).
+-- Only the already-registered return event proves a field unlock.
+-- First-use offers can be cancelled; never treat them as registration.
+local field_portals={
+ [17101319]={zone=79,index=519,event=131,id='portal-azouph-isle'},
+ [17101322]={zone=79,index=522,event=134,id='portal-dvucca-isle'},
+ [16990632]={zone=52,index=424,event=109,id='portal-mamool-ja'},
+ [17027542]={zone=61,index=470,event=109,id='portal-halvung'},
+ [16998997]={zone=54,index=597,event=109,id='portal-ilrusi-atoll'},
+ [17072334]={zone=72,index=206,event=117,id='portal-nyzul-isle'},
+ [17072335]={zone=72,index=207,event=118,id='portal-nyzul-isle'},
+}
 local portals={
     ['portal-azouph-isle']=2,['portal-dvucca-isle']=4,['portal-mamool-ja']=8,
     ['portal-halvung']=16,['portal-ilrusi-atoll']=32,['portal-nyzul-isle']=64,
@@ -85,9 +96,11 @@ function M.runic(c,state,e,ctx)
         and uint(d,42,2)==50 and uint(d,44,2)==101 and uint(d,46,2)==8 and uint(d,48,2)==50 and uint(d,50,2)==0 then
         mask=uint(d,12,4)
         if mask>126 or mask%2~=0 or uint(d,36,4)~=0 then return false end
-    elseif e.id==0x032 and e.size==20 and ctx.zone==79 and uint(d,4,4)==17101319 and uint(d,8,2)==519
-        and uint(d,10,2)==79 and uint(d,12,2)==131 and uint(d,14,2)==0 and uint(d,16,2)==79 and uint(d,18,2)==0 then
-        key='portal-azouph-isle'
+    elseif e.id==0x032 and e.size==20 then
+        local f=field_portals[uint(d,4,4)]
+        if not f or ctx.zone~=f.zone or uint(d,8,2)~=f.index or uint(d,10,2)~=f.zone
+            or uint(d,12,2)~=f.event or uint(d,14,2)~=0 or uint(d,16,2)~=f.zone or uint(d,18,2)~=0 then return false end
+        key=f.id
     else return false end
     local p=T.ensure(c)
     if type(p.runic_registrations)~='table' then p.runic_registrations={} end

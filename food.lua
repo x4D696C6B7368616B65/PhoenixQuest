@@ -1,4 +1,10 @@
 local M={data=require('food_stats')}
+local source=require('item_effects_source')
+for id,v in pairs(source)do
+ if v.kind=='food' or v.kind=='consumable' then
+  M.data[id]={duration=v.duration or 0,stats=v.stats,note=v.note or '',source='Phoenix public source',name=v.script}
+ end
+end
 function M.ensure(config) config.food_overrides=config.food_overrides or {} end
 function M.groups(def)
     local groups,seen={},{}
@@ -19,7 +25,7 @@ function M.get(config,id)
     end
     local data=M.data[id]
     if not data then return nil end
-    return {duration=data.duration,text=table.concat(data.stats,' | '),note=data.note,origin='Reference'}
+    return {duration=data.duration,text=table.concat(data.stats,' | '),note=data.note,origin=data.source=='Phoenix public source' and 'Phoenix source' or 'Reference'}
 end
 function M.edit(config,id)
     M.ensure(config)

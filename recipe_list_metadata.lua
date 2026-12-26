@@ -3,7 +3,7 @@ local I=require('inventory')
 local Theme=require('theme')
 local ListBrowserUI=require('list_browser_ui')
 local M={}
-function M.draw(imgui,match,config,counts)
+function M.draw(imgui,match,config,counts,show_hq_outputs)
     local d,p=match.definition,match.progress
     local hq=RF.hq(d,config)
     local tier=hq.tier~=nil and ('HQ~T'..hq.tier) or ((hq.unknown or hq.invalid_setup) and 'HQ ?' or ('HQ below: '..tostring(hq.limiting or '?')))
@@ -40,6 +40,25 @@ function M.draw(imgui,match,config,counts)
     if type(imgui.SameLine)=='function' then
         if Visual.symbol(imgui,d.craft,can_skill and Theme.colors.green or Theme.colors.muted)then imgui.SameLine()end
         Visual.prefix(imgui,d.crystal,(d.names or {})[d.crystal] or 'Crystal')
+    end
+    if show_hq_outputs then
+        local outcomes=RF.hq_output_rows(d,config,hq)
+        local mode=config.ui.hq_output_filter[1]
+        local parts,compact,hint={},{},{'NQ | '..d.name..' x'..tostring(d.yield_count),'Possible at your current setup (not guaranteed):'}
+        for _,out in ipairs(outcomes) do
+            local rank='HQ'..out.rank
+            local label=rank..' ×'..out.count..(out.id~=d.result_id and (' '..(out.name or 'item '..out.id)) or '')
+            if mode<2 or out.rank==mode-1 then
+                parts[#parts+1]=label
+                compact[#compact+1]=rank..' ×'..out.count..(out.id~=d.result_id and ' upgrade' or '')
+            end
+            hint[#hint+1]=rank..' | '..(out.name or d.name)..' ×'..out.count
+        end
+        if #parts>0 then
+            hint[#hint+1]=hq.summary..' (any HQ, not each output rank). Upstream output reference.'
+            if RF.ability(d)==nil then hint[#hint+1]='Required recipe ability not yet confirmed.' end
+            ListBrowserUI.metadata(imgui,{table.concat(parts,' · '),table.concat(compact,' · '),compact[#compact]},Theme.colors.green,table.concat(hint,'\n'))
+        end
     end
     return ListBrowserUI.metadata(imgui,candidates,counts and Theme.material_color(p.main_ready,p.ready) or Theme.colors.muted,table.concat(help,'\n'))
 end

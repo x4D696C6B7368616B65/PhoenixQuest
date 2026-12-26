@@ -183,11 +183,12 @@ function M.draw(ctx)
     if not p.enabled[1] then
         Model.invalidate();Completion.reset();finish_hidden(ctx);return
     end
-    if p.hide_game_menu[1] and GameMenu.open(AshitaCore,ashita and ashita.memory) then
+    local now=os.time();local clock=type(imgui.GetTime)=='function' and imgui.GetTime() or now
+    if (p.hide_cutscenes[1] and GameMenu.scene(AshitaCore,ashita and ashita.memory,clock))
+        or (p.hide_game_menu[1] and GameMenu.open(AshitaCore,ashita and ashita.memory)) then
         -- Skip only this overlay. Detectors, saves and other windows still run.
         finish_hidden(ctx);return
     end
-    local now=os.time();local clock=type(imgui.GetTime)=='function' and imgui.GetTime() or now
     local rows,garden=Model.get(ctx,now,clock)
     local garden_view
     rows,garden_view=Completion.update(ctx,rows,garden,now,clock,true)
@@ -355,7 +356,7 @@ function M.draw(ctx)
             aligned(Theme.colors.text,r.objective,p,r.compact,grids)
             local drk_tally=browse.chaosbringer_label(ctx.config,ctx.state,r)
             if drk_tally then aligned(Theme.colors.accent,drk_tally,p,r.compact) end
-            if r.compact then Help.tip(imgui,r.detail or r.objective) end
+            if r.compact or r.kind=='mission' and r.detail then Help.tip(imgui,r.detail or r.objective) end
             -- NPC/destination is part of a quest instruction, so it stays
             -- visible even when optional locations or status detail are hidden.
             local location=Layout.destination(r)
@@ -465,6 +466,8 @@ function M.settings(ctx)
     local p=T.ensure(ctx.config)
     if imgui.Checkbox('Hide MogJournal in game menus',p.hide_game_menu) then ctx.save() end
     Help.tip(imgui,'Temporarily hides the journal in native FFXI menus. Quest tracking continues. Chat, the macro palette, and quick combat lists do not hide it.')
+    if imgui.Checkbox('Hide MogJournal during dialogue and cutscenes',p.hide_cutscenes) then ctx.save() end
+    Help.tip(imgui,'Hide during game events and NPC dialogue; the journal returns after the scene. Tracking still runs.')
     Help.fit(imgui,'MogJournal background')
     local bg=Classic.ensure(p,true)
     if imgui.Combo('MogJournal background',bg,Classic.journal_menu) then ctx.save() end
@@ -487,7 +490,7 @@ function M.settings(ctx)
         {'Show objective tracker','enabled','Show the on-screen journal. Turning this off keeps your pins, progress and position. /pq tracker also toggles it.'},
         {'Lock tracker position','locked','Prevent ordinary dragging and hide the title bar. Hold Shift and left-drag to move even while locked. Unlocking also turns off click-through.'},
         {'Click through tracker','clickthrough','Let mouse clicks pass through the journal to the game underneath. Quest links cannot be clicked while this is on. Hold Shift and left-drag to move it; releasing Shift restores click-through.'},
-        {'Show locations','show_locations','Show optional locations below other objectives. Quest and seasonal step destinations always remain visible.'},
+        {'Show locations','show_locations','Show optional locations below other objectives. Quest, mission and seasonal step destinations always remain visible.'},
         {'Show step / timer detail','show_progress','Show checklist progress, journal status and remaining waits. These follow saved progress and observations.'},
         {'Include tracked progress goals','jobs','Show pinned gear, spells, songs, BLU learning, PUP parts, job unlocks and fishing progress. Direct quest pins remain separate.'},
         {'Suggest progression milestones','progression_suggestions','Show concise upcoming support-job and expansion progression reminders. Open the guide to check requirements.'},

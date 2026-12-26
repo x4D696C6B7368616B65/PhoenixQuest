@@ -1,0 +1,38 @@
+PhoenixQuest 0.44.318 — visible mission readiness and opaque Atlas text
+Complete .317 replacement; no split patch.
+
+Live Steam Deck report: CoP 2-3 Distant Beliefs displayed Fight + story
+with no level while Ancient Vows displayed the era cap. The Minotaur
+warning had been stored in the selected details/tooltip, not drawn on the
+actual vertex. Fixed at the presentation/model boundary.
+
+- Every combat mission (70) and combat branch (38) now draws a separate
+  level/readiness line directly on the node, measured with the UI font.
+  CoP 2-3: Lv40 party recommended • Minotaur Lv46-48.
+  Capped fights retain their conditional era caps; suggested party levels
+  are not minimum entry requirements. Story-only gates do not acquire
+  fictitious minimum levels. Source-verified field NM levels included where
+  available (incl. Warchief Vatgit, Road Forks, Sacrarium, Vahzl, Three Paths,
+  Warders, chapter 7 NMs, Ix'ghrah, Jazaraat and Zilart headstones).
+- Four ZM5 combat headstones and San d'Oria first-city Warchief leg
+  now labeled as fights, not only collection/errands.
+- Mission and battle native text used RGB triplets in PushStyleColor (0),
+  unlike ImGui's required RGBA vectors; the live screenshot shows native
+  header text missing while packed draw-list text remains visible.
+  Explicit opaque native text in both Atlas screens and Job Tree helper;
+  scoped navy Atlas chrome for ordinary buttons, headers and progress bars,
+  replacing inherited bright red chrome. No global theme change.
+- Retains .317 battle constellation, on-select details, search and scroll
+  position, all reward/source/party links and ordinary walkthroughs.
+
+Pinned public source 197a6cf3092fa21bb08c41b8a24c1358b875bed0:
+modules/era/lua/battlefields/mission_level_caps.lua and exact named
+instances in data/zones/*/mobs.yaml. No live server config asserted.
+
+Tests: all 108 combat vertices have visible levels (70 missions + 38
+branches), measured layout at four widths, draw-list current 2-3 and
+following 2-5, native summary and battle detail RGBA verification,
+actual /pq atlas bcnm host route, full 80 battle detail selections /
+2,761 loot lines, spell links, party receipts, mission branches, syntax.
+Image preview of the actual current CoP draw-list inspected.
+Live Steam Deck verification of this release is still pending.

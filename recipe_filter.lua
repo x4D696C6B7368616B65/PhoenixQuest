@@ -45,6 +45,9 @@ function M.ensure(config)
     config.ui=config.ui or {}
     if type(config.ui.signable_only)~='table' or type(config.ui.signable_only[1])~='boolean' then config.ui.signable_only={false} end
     if type(config.ui.skillup_subcrafts)~='table' or type(config.ui.skillup_subcrafts[1])~='boolean' then config.ui.skillup_subcrafts={false} end
+    local filter=config.ui.hq_output_filter
+    local mode=type(filter)=='table' and filter[1]
+    if type(mode)~='number' or mode%1~=0 or mode<0 or mode>4 then config.ui.hq_output_filter={0} end
     config.craft_levels=config.craft_levels or {}
     config.craft_enabled=config.craft_enabled or {}
     config.craft_enabled_mode=config.craft_enabled_mode or {}
@@ -272,5 +275,32 @@ function M.hq(def,config)
         result.next='Next T'..(result.tier+1)..': '..table.concat(targets,', ')
     else result.next='Highest reference HQ chance tier' end
     return result
+end
+-- Actual outputs, not the distinct skill brackets for HQ chance.
+local function improved(def,rank)
+    local out=def.hq_outputs and def.hq_outputs[rank]
+    if not out or type(out.id)~='number' or out.id<=0 or type(out.count)~='number' or out.count<=0 then return nil end
+    if out.id~=def.result_id or out.count>def.yield_count then return out end
+end
+local function max_output(hq)
+    local tier=hq and hq.tier
+    return tier and math.min(3,tier+1) or 0
+end
+function M.hq_output_matches(def,config,mode)
+    if mode==0 then return true end
+    if def.kind~='craft' or not def.hq_outputs or M.ability(def)==false then return false end
+    local rank=mode-1
+    if rank>0 then return improved(def,rank)~=nil and max_output(M.hq(def,config))>=rank end
+    for n=1,max_output(M.hq(def,config)) do if improved(def,n) then return true end end
+    return false
+end
+function M.hq_output_rows(def,config,hq)
+    local rows={}
+    if not def.hq_outputs or M.ability(def)==false then return rows end
+    for rank=1,max_output(hq or M.hq(def,config)) do
+        local out=improved(def,rank)
+        if out then rows[#rows+1]={rank=rank,id=out.id,count=out.count,name=out.name} end
+    end
+    return rows
 end
 return M

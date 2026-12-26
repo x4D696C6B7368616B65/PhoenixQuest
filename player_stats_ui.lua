@@ -142,6 +142,9 @@ function M.draw(i,ctx)
             i.SmallButton(group.detail_label..'##pq_stats_'..group.detail) then
             ctx.open_stats_detail(group.detail)
         end
+        if group.bcnm and type(i.SmallButton)=='function' and i.SmallButton('Battle Atlas##pq_stats_atlas')then
+            require('progression_atlas_hub').open(ctx.config,'battles')
+        end
         if group.bcnm and type(i.SmallButton)=='function' and i.SmallButton('BCNM ledger##pq_stats_bcnm')then
             require('bcnm_ledger').open[1]=true
         end

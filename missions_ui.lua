@@ -33,6 +33,9 @@ function M.draw(imgui,ctx)
         text(imgui,Theme.colors.muted,campaign.unavailable)
         return
     end
+    if imgui.Button('Visual mission tree##pq_mission_tree_open') then require('progression_atlas_hub').open(c,'missions',group) end
+    Help.tip(imgui,'Open a skill-tree-style map with live mission status, branching routes, and major rewards.')
+    if imgui.Button('Battle Atlas##pq_missions_atlas') then require('progression_atlas_hub').open(c,'battles') end
     local current,raw=Missions.current(ctx.state,group)
     if current then
         local s=Missions.status(ctx.state,current.key)
@@ -77,6 +80,7 @@ function M.draw(imgui,ctx)
     if not selected then return end
     local r,s=selected.mission,selected.status
     imgui.Separator();text(imgui,Theme.colors.accent,r.number..' '..r.name)
+    if require('show_in_tree_ui').draw(imgui,ctx,'mission',r.key)then return end
     require('quest_share_ui').actions(imgui,ctx,r.key,'mission_')
     text(imgui,status_color(s),s.label)
     if s.optional then

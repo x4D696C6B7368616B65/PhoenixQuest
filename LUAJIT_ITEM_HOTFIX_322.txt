@@ -1,0 +1,5 @@
+PhoenixQuest 0.44.322 — item detail crash hotfix
+- Reproduced reported .321 gear_effects_source.lua:13761 error in actual LuaJIT 2.1: main function has more than 65536 constants.
+- All 13,757 source gear records retained byte-for-byte, separated into 64 independent 256-ID pages. The selected item loads only its page. No change to food effects, loot, source stats, item icons or descriptions.
+- Optional data page loading is protected; a missing/corrupt page preserves native description, indexed stats and other pages, without unloading PQ.
+- Tested clean install under compiled LuaJIT 2.1, all Lua modules, actual addon startup and command /pq atlas bcnm > Up In Arms > Kraken Club > Back to drops using mocked native UI; every source gear record, Vampire Juice and HQ stats, exact orb mappings, all previous 858 tree links. Actual Ashita/Deck live rendering not available.

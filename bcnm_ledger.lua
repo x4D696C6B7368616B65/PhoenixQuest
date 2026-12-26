@@ -3,6 +3,7 @@ local M={open={false},pool={},seen={},live=nil,page=0}
 local R=require('mog_rank');local P=require('packet_event');local u=require('mastery').u
 -- Tracking does not depend on which encounters have hand-written strategy guides.
 local D=require('bcnm_tracking_data')
+local Party=require('battle_atlas_party')
 local wins,by_entry,venues={}, {},D.venues
 for _,r in ipairs(D.fights)do
  wins[r.name:lower()]=r
@@ -105,6 +106,7 @@ function M.command(c,args,ctx,now)
   local name=clean(table.concat(args,' ',3));if name=='' then name='Under Observation' end
   if name:lower()=='uo'then name='Under Observation'end
   h.serial=h.serial+1;h.active={id=h.serial,name=name,started=now,zone=ctx.zone,owner=ctx.owner,drops={},result='unknown',source='manual'}
+  Party.capture(h.active,ctx,'entry',now)
   M.live=h.serial;M.pool={};M.seen={};M.kill_seen={};M.open[1]=true
   local rule=wins[name:lower()];M.win_arm=rule and rule.zone==ctx.zone and h.active or nil
   M.wear=nil
@@ -117,6 +119,7 @@ function M.command(c,args,ctx,now)
   local observed=r=='observed'
   a.result=observed and (a.win_observed_at and 'win' or 'loss') or r
   a.result_source=observed and (a.win_observed_at and 'victory exit' or a.loss_source or 'loss receipt and exit') or 'manual'
+  if a.result=='win' then Party.capture(a,ctx,'victory',now)end
   a.finished=now;a.elapsed=math.max(0,now-a.started)
   h.runs[#h.runs+1]=a;h.active=nil;M.reset()
   return {'Saved '..a.name..': '..a.result..(observed and ' (observed result).' or ' (user-confirmed).')},true
@@ -159,7 +162,9 @@ local function observe_open(e,a,ctx,now)
  if not a.entry_observed_at or a.loss_observed_at or e.size~=20 or s:sub(13,16)~='open' then return false end
  local id,index=u(s,4,4),u(s,16,2)
  if u(s,8,4)~=id or u(s,18,2)~=index or not crate(ctx,a,id,index) then return false end
- return mark_crate(a,id,now)
+ local changed=mark_crate(a,id,now)
+ if changed then Party.capture(a,ctx,'victory',now)end
+ return changed
 end
 local function observe_kill(e,a,ctx,now)
  if not a.entry_observed_at or a.exit_observed_at or a.loss_observed_at or a.crate_opened_at or e.size~=28 then return false end
@@ -220,6 +225,7 @@ local function observe_exit(c,e,ctx,now)
    if saved.owner~=ctx.owner or saved.zone~=ctx.zone or saved.name:lower()~=rule.name:lower()
      or saved.source~='observed entry' or saved.win_observed_at or now<saved.started or now-saved.started>run_window then return false end
    saved.win_observed_at=now;saved.exit_observed_at=now;saved.area=area
+   Party.capture(saved,ctx,'victory',now)
    M.last_win={owner=ctx.owner,zone=ctx.zone,at=now,raw=e.data}
    auto_archive(h,now);return true
   end
@@ -227,6 +233,7 @@ local function observe_exit(c,e,ctx,now)
   if last and last.result_source=='verified battlefield crate' and last.owner==ctx.owner and last.zone==ctx.zone and
     last.name==rule.name and now>=last.finished and now-last.finished<=60 then
    last.area=area;last.exit_observed_at=now;last.win_observed_at=now;last.result_source='victory exit'
+   Party.capture(last,ctx,'victory',now)
    M.last_win={owner=ctx.owner,zone=ctx.zone,at=now,raw=e.data}
    return true
   end
@@ -241,6 +248,7 @@ local function observe_exit(c,e,ctx,now)
  M.win_arm=nil
  a.area=area
  a.win_observed_at=now;a.exit_observed_at=now
+ Party.capture(a,ctx,'victory',now)
  -- The clear-time argument is a battlefield record, not this run's duration.
  return true
 end
@@ -307,6 +315,7 @@ local function special(c,e,ctx,now)
     M.win_arm=nil;return false -- keep an explicitly started manual log
    end
    old.entry_observed_at=now;M.win_arm=old
+   Party.capture(old,ctx,'entry',now)
    if worn==rule.orb then old.orb_used=orb_names[worn] end
    return true
   end
@@ -315,6 +324,7 @@ local function special(c,e,ctx,now)
   local a={id=h.serial,name=rule.name,started=now,entry_observed_at=now,zone=ctx.zone,owner=ctx.owner,
    drops={},kills={},result='unknown',source='observed entry'}
   if worn==rule.orb then a.orb_used=orb_names[worn] end
+  Party.capture(a,ctx,'entry',now)
   h.active=a;M.live=a.id;M.win_arm=a;M.seen={};M.kill_seen={};M.crate_touch=nil
   return true
  elseif (msg==venue.cleanup or msg==venue.timeout) and p0==0 and p1==0 and p2==0 and p3==0 then
@@ -399,6 +409,7 @@ function M.incoming(c,event,ctx,now)
 end
 function M.context(core,settings,mode)
  local ctx=require('fame').context(core,settings);if not ctx then return end;ctx.names={}
+ ctx.roster=function()return Party.snapshot(core,settings,ctx)end
  if mode=='receipt' then
   pcall(function()
    local mm=core:GetMemoryManager();local p=mm:GetParty()
@@ -462,6 +473,8 @@ function M.lines(c,item_name)
   local used=r.orb_used or (r.star_orb_used and 'Star Orb')
   if used then result=result..' | own '..used..' used' end
   lines[#lines+1]=string.format('#%d %s | %s | %s',r.id,r.name,result,os.date('%Y-%m-%d %H:%M',r.started))
+  local party,roles=Party.summary(r);lines[#lines+1]='  '..party
+  for _,role in ipairs(roles)do lines[#lines+1]='    '..role end
   if r.crate_opened_at then lines[#lines+1]=r.crate_self_interaction and '  Own crate interaction matched to reward roll.' or '  Armoury Crate opening observed.' end
   if r.kill_count then lines[#lines+1]='  Confirmed party defeats observed: '..r.kill_count end
   for _,d in ipairs(r.drops)do lines[#lines+1]='  '..(item_name and item_name(d.item) or ('Item '..d.item))..' x'..d.qty..' -> '..d.recipient end

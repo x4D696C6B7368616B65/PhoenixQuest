@@ -6,7 +6,7 @@ local accents={{.94,.72,.31,1},{.48,.71,1,1},{.39,.82,.72,1},{.76,.61,.94,1},{.9
 local captions={'Everyday','Combat','Travel','Crafting','Social'}
 M.groups={
     {key='everyday',name='Everyday',views={'Money & trade','Shopping','Mog House','Mog life','Seasonal'}},
-    {key='combat',name='Combat & progression',views={'Progress','Gear','Battle Momentum','PhoenixQuest rank','Activity ranks','XP rings','Party parse','NM journal','Monster journal'}},
+    {key='combat',name='Combat & progression',views={'Progress','Gear','Battle Atlas','Battle Momentum','PhoenixQuest rank','Activity ranks','XP rings','Party parse','NM journal','Monster journal'}},
     {key='daily',name='Daily & travel',views={'Daily / weekly','Travel','TeleTaxi','Fame'}},
     {key='crafting',name='Crafting & collecting',views={'Skills & gathering','Gardening','Treasures & relics'}},
     {key='social',name='Social & companions',views={'Chat ranks','Shared quests','Chocobos','Pets & chocobos'}},
@@ -17,7 +17,7 @@ for index,group in ipairs(M.groups) do
     M.by_key[group.key]=group
     for _,view in ipairs(group.views) do M.by_view[view]=group.key end
 end
-function M.label(view) return view=='Seasonal' and 'Seasonal events' or view=='Travel' and 'Routes & Unlocks' or view=='Battle Momentum' and 'Monster Slayer' or view=='Pets & chocobos' and 'Pets' or view=='Shared quests' and 'Quest & recipe sharing' or view end
+function M.label(view) return view=='Battle Atlas' and 'Progression Atlas' or view=='Seasonal' and 'Seasonal events' or view=='Travel' and 'Routes & Unlocks' or view=='Battle Momentum' and 'Monster Slayer' or view=='Pets & chocobos' and 'Pets' or view=='Shared quests' and 'Quest & recipe sharing' or view end
 function M.valid(key) return M.by_key[key] and key or 'everyday' end
 -- Legacy callers may still request the menu. Navigation now remains visible.
 function M.back(ui)
@@ -39,6 +39,7 @@ function M.choose(ui,view)
     ui.task_view=view;ui.task_group=M.by_view[view];ui.task_nav_view=view;ui.task_menu=false;ui.task_nav_reveal=true
 end
 local descriptions={
+                    ['Battle Atlas']='Mission stories, quest trees, BCNM, KSNM, ENM, Assault and Nyzul in one place.',
                     ['Battle Momentum']='Defeat tracked monsters.',
                     Travel='Travel unlocks, shortcuts and Wildcat NPCs.',
                     Gear='Leveling gear, AF milestones and pinned goals.',

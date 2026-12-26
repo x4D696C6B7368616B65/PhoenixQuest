@@ -66,7 +66,7 @@ local function quest_link(label,selected,color)
 end
 local function wrapped(color,text)
     imgui.PushStyleColor(0,color)
-    imgui.TextWrapped(text)
+    Help.literal(imgui,tostring(text),true)
     imgui.PopStyleColor()
 end
 -- Small, visible choices replace always-open filter dropdowns.
@@ -348,6 +348,7 @@ local function nearby(ctx)
     end
 end
 local function browser(ctx)
+    if imgui.Button('Visual Quest Tree##pq_quest_tree')then require('progression_atlas_hub').open(ctx.config,'quests')end
     if type(M.region)~='table' or type(M.region[1])~='number' then M.region={0} end
     if M.region[1]<0 or M.region[1]>=#region_ids then M.region[1]=0 end
     M.nearby_mode=M.nearby_mode or {false}
@@ -537,8 +538,8 @@ local function ability_status(def)
 end
 local function food_panel(ctx,def,key)
     if def.craft~='Cooking' and not Food.data[def.result_id] then return end
-    if not imgui.CollapsingHeader('Food stats##'..key) then return end
-    wrapped(muted,'When eaten | hHP/hMP = resting recovery. Reference stats may differ on PhoenixXI. Percent bonuses depend on your stats and listed caps.')
+    if not imgui.CollapsingHeader('Food & drink effects##'..key,32) then return end
+    wrapped(muted,'Food and drink effects | Phoenix source where available; references otherwise. Resting recovery is separate from Regen/Refresh. Percent bonuses depend on your stats and listed caps.')
     for _,output in ipairs(Food.groups(def)) do
         wrapped(accent,output.label..' | '..output.name)
         local value=Food.get(ctx.config,output.id)
@@ -723,6 +724,7 @@ local function pinned(ctx)
             wrapped(accent,r.number..' '..r.name)
             wrapped(s.completed and green or s.skipped and Theme.colors.optional or muted,Missions.data.campaign_by_key[r.group].name..' | '..s.label)
             if imgui.Button('Open mission##'..r.key) then M.open_tracker_row(ctx,{kind='mission',key=r.key}) end
+            require('show_in_tree_ui').draw(imgui,ctx,'mission',r.key)
             imgui.SameLine()
             if imgui.Button('Unpin mission##'..r.key) then require('missions').set_pinned(ctx.config,ctx.state,r.key,false);require('mission_assist').finish(ctx.config,r.key);ctx.save() end
             imgui.Separator()
@@ -1048,13 +1050,17 @@ local function item_view(ctx,crafting)
         else M.use_focus=false end
     end
     local toolbar=require('item_catalog_ui')
-    local active=u.craft_filter[1]~=0 or u.material_filter[1]~=0 or u.skillups_only[1] or u.skillup_subcrafts[1] or u.signable_only[1] or u.npc_ingredients[1]~=0 or u.sort_order[1]~=0 or (crafting and M.craft_scope[1]~=0)
+    local active=(crafting and u.hq_output_filter[1]~=0) or u.craft_filter[1]~=0 or u.material_filter[1]~=0 or u.skillups_only[1] or u.skillup_subcrafts[1] or u.signable_only[1] or u.npc_ingredients[1]~=0 or u.sort_order[1]~=0 or (crafting and M.craft_scope[1]~=0)
     local changed;changed,M.item_filters=toolbar.search_controls(imgui,M.use_search,M.item_filters,'items',active)
     if changed then M.use_page=1 end
     if M.item_filters then
         if crafting then
             if toolbar.filter_field(imgui,'Recipe scope','craft_scope',M.craft_scope,'All recipes\0My skill range\0Inventory suggestions\0\0') then M.use_page=1 end
             Help.tip(imgui,M.craft_scope[1]==0 and 'All bundled recipes, including recipes outside your skill range. Upstream availability is unverified.' or 'Uses your enabled crafts and configured skill range.')
+        end
+        if crafting then
+            if toolbar.filter_field(imgui,'HQ output','recipe_hq_output',u.hq_output_filter,'HQ output: Off\0Any better HQ\0Better HQ1\0Better HQ2\0Better HQ3\0\0') then M.use_page=1;(ctx.save_navigation or ctx.save)() end
+            Help.tip(imgui,'Only HQ ranks your current craft levels and configured bonuses can roll, with more items or a different HQ item. HQ ranks are not chance tiers. Same-as-NQ and unknown outputs do not match. Missing known recipe abilities are excluded. Reference data, not a guaranteed result.')
         end
         if crafting or u.show_crafts[1] and u.use_filter[1]~=1 then
             if toolbar.filter_field(imgui,'Craft','items_craft',u.craft_filter,craft_menu) then M.use_page=1;(ctx.save_navigation or ctx.save)() end
@@ -1072,8 +1078,9 @@ local function item_view(ctx,crafting)
         local action=toolbar.controls(imgui,ctx,active and {'Preferences','Clear'} or {'Preferences'},0,'item_filter_actions')
         if action==1 then M.tab='Crafting';M.craft_panel={3}
         elseif action==2 then
-            local changed=u.sort_order[1]~=0 or u.craft_filter[1]~=0 or u.material_filter[1]~=0 or u.ready_recipes[1] or u.skillups_only[1] or u.skillup_subcrafts[1] or u.signable_only[1] or u.npc_ingredients[1]~=0
+            local changed=(crafting and u.hq_output_filter[1]~=0) or u.sort_order[1]~=0 or u.craft_filter[1]~=0 or u.material_filter[1]~=0 or u.ready_recipes[1] or u.skillups_only[1] or u.skillup_subcrafts[1] or u.signable_only[1] or u.npc_ingredients[1]~=0
             if changed then
+                if crafting then u.hq_output_filter[1]=0 end
                 u.craft_filter[1]=0;u.material_filter[1]=0;u.ready_recipes[1]=false;u.skillups_only[1]=false;u.skillup_subcrafts[1]=false;u.signable_only[1]=false;u.npc_ingredients[1]=0;u.sort_order[1]=0;M.use_page=1
                 (ctx.save_navigation or ctx.save)()
             end
@@ -1105,9 +1112,9 @@ local function item_view(ctx,crafting)
         M.use_page=ListBrowserUI.pager(imgui,M.use_page,pages,'Previous recipes','Next recipes')
         wrapped(muted,'Page '..M.use_page..' / '..pages)
     end
-    local list_key=table.concat({tostring(crafting),M.craft_scope[1],u.use_filter[1],tostring(u.show_crafts[1]),u.craft_filter[1],u.material_filter[1],tostring(u.skillups_only[1]),tostring(u.skillup_subcrafts[1]),tostring(u.signable_only[1]),u.npc_ingredients[1],u.sort_order[1],query},'|')
+    local list_key=table.concat({tostring(crafting),M.craft_scope[1],u.use_filter[1],tostring(u.show_crafts[1]),u.craft_filter[1],u.material_filter[1],tostring(u.skillups_only[1]),tostring(u.skillup_subcrafts[1]),tostring(u.signable_only[1]),u.npc_ingredients[1],crafting and u.hq_output_filter[1] or 0,u.sort_order[1],query},'|')
     M.use_list_view=ListBrowserUI.sync(M.use_list_view,M.use_page,list_key)
-    if #matches==0 then imgui.TextWrapped('No matches. Check craft, Signable, skill-up and material filters, or craft levels and support range.');return end
+    if #matches==0 then imgui.TextWrapped(crafting and u.hq_output_filter[1]~=0 and 'No matching better HQ outputs. Check craft levels, bonuses, recipe abilities, or other filters.' or 'No matches. Check craft, Signable, skill-up and material filters, or craft levels and support range.');return end
     local selected
     for _,match in ipairs(matches) do if match.key==M.use_selected then selected=match end end
     if not selected then selected=matches[(M.use_page-1)*30+1];M.use_selected=selected.key end
@@ -1128,7 +1135,7 @@ local function item_view(ctx,crafting)
         local select_row=d.kind=='craft' and CraftVisual.select or ListBrowserUI.select
         if select_row(imgui,(ctx.config.recipe_pins[match.key] and '* ' or '')..d.name..'##use_'..match.key,M.use_selected==match.key,M.use_selected==match.key and accent or Theme.colors.text,d.result_id) then M.use_selected=match.key;M.use_focus=false;selected=match end
         if d.kind=='craft' then
-            RecipeListMetadata.draw(imgui,match,ctx.config,ctx.counts)
+            RecipeListMetadata.draw(imgui,match,ctx.config,ctx.counts,crafting)
         elseif d.kind=='event' then
             wrapped(muted,d.event=='seasonal' and Seasonal.availability(ctx.config) or Garrison.status(ctx.config,match.key,ctx.counts).summary)
         end
@@ -1326,7 +1333,10 @@ function M.draw(ctx)
             if M.task_view=='Progress' and M.gear_return==ctx.config then
                 if imgui.Button('Back to Gear##gear_return') then M.task_view='Gear';M.gear_return=nil;M.gear_scroll_top=ctx.config end
             end
-            if M.task_view=='Battle Momentum' then require('activity_ranks_ui').draw(imgui,ctx,'cycle')
+            if M.task_view=='Battle Atlas' then
+                imgui.TextWrapped('Explore mission stories, quest chains and battlefields from one Progression Atlas.')
+                if imgui.Button('Open Progression Atlas##pq_atlas_task')then require('progression_atlas_hub').open(ctx.config,'battles')end
+            elseif M.task_view=='Battle Momentum' then require('activity_ranks_ui').draw(imgui,ctx,'cycle')
             elseif M.task_view=='Travel' then TravelUI.draw(imgui,ctx)
             elseif M.task_view=='Gear' then GearUI.draw(imgui,ctx)
             elseif M.task_view=='Daily / weekly' then Planner.draw(imgui,ctx)

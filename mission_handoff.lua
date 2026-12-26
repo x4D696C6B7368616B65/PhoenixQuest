@@ -168,8 +168,14 @@ function M.incoming(c,state,event,owner,now)
                 if old and key and active and old.key and old.key~=key then
                     local edge=require('mission_chain').edges[old.key]
                     local opening=old.initial and edge and edge.initial and edge.key==key
-                    if old.active or opening then publish(c,r,g,old.key,now)end
-                    if old.active and old.intent and require('mission_chain').can_continue(c,state,old.key,key,group)then
+                    local chain=require('mission_chain')
+                    local first_clear=chain.first_clear_policy(old.key)
+                    -- Do not announce an arbitrary replacement/replay as city
+                    -- progression. The durable observer transfers only after
+                    -- current and completion sections agree; no fabricated pair.
+                    if (old.active or opening) and (not first_clear or chain.reviewed_successor(old.key,key)
+                        and Missions.status(state,key).completed==false) then publish(c,r,g,old.key,now)end
+                    if not first_clear and old.active and old.intent and require('mission_chain').can_continue(c,state,old.key,key,group)then
                         -- Join only this exact source epoch and its actual replacement.
                         g.pair={from=old.key,to=key,intent=old.intent,generation=g.generation,
                             source_generation=old.generation,proof=old.proof==true,

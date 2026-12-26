@@ -13,6 +13,7 @@ function M.draw(imgui,ctx,key)
     local Steps=helping and require('mission_assist') or Steps
     local v=Steps.view(ctx.config,key);if not v then return end
     local g=v.guide
+    if not helping then require('story_fight_history_ui').draw(imgui,ctx,key) end
     if key=='toau:1' and not helping then
         require('immortal_route_choice_ui').draw(imgui,ctx,v)
         v=Steps.view(ctx.config,key);g=v.guide
@@ -49,7 +50,7 @@ function M.draw(imgui,ctx,key)
     if zone then text(imgui,Theme.colors.muted,zone) end
     if step then
         if not helping then WaitUI.draw(imgui,ctx,'mission',key,step.wait_step or step.id)end
-        Help.tip(imgui,step.text)
+        if step.text then imgui.TextWrapped(step.text) end
         if step.warning then text(imgui,Theme.colors.amber,'Check: '..step.warning) end
         if imgui.Button('Check step##'..key) then Steps.mark(ctx.config,key,step.id,true);ctx.save();v=Steps.view(ctx.config,key) end
     end
@@ -60,7 +61,9 @@ function M.draw(imgui,ctx,key)
             if imgui.Checkbox('##mission_step_'..key..'_'..s.id,value) then Steps.mark(ctx.config,key,s.id,value[1]);ctx.save() end
             Help.tip(imgui,s.text)
             imgui.SameLine();imgui.TextWrapped(i..'. '..s.title)
-            Help.tip(imgui,s.text..(s.zone and '\nLocation: '..s.zone or ''))
+            local location=require('step_locations').format(s)
+            if location then text(imgui,Theme.colors.muted,location) end
+            Help.tip(imgui,s.text)
             if s.warning then text(imgui,Theme.colors.amber,'Check: '..s.warning) end
         end
         Help.tip(imgui,'Checkmarks do not change the server mission journal.')

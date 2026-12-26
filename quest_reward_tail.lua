@@ -208,6 +208,19 @@ function M.view(c,state,key,g,done,repeat_run)
     end
     return v
 end
+-- Only the dialogue observer calls this after its exact owner, fresh
+-- completed journal, actor/scene and parameter checks. This is not payment.
+function M.truth_offer(c,state)
+    local key='112:80'
+    local who=owner(c,state)
+    if not who or state.bound_config~=c or flag(state,key,'completed')~=true then return false end
+    local prog=c.quest_steps and c.quest_steps.progress and c.quest_steps.progress[key]
+    if prog and (prog.manual_complete or prog.repeat_run) then return false end
+    if require('quest_assist').helping(c,key) then return false end
+    if c.step_detection and c.step_detection.mode and c.step_detection.mode[1]==0 then return false end
+    local r=record(c,state,key);if r then return false end
+    return put(c,state,key,'pending','exact_post_journal_offer')
+end
 -- Direct, explicit personal acknowledgements. Independent of mark/undo/reset and
 -- of manual quest completion; no rank, notification, sharing or game API calls.
 function M.set(c,state,key,g,action)

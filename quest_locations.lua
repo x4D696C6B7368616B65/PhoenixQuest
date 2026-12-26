@@ -13,6 +13,8 @@ function M.find(name,zone)
     for _,row in ipairs(M.zones[zone] or {}) do if contains(name or '',row.name) then return row end end
 end
 function M.describe(npc)
+    local tav=npc.zone==26 and require('step_location_tavnazia').npcs[npc.name]
+    if tav then return npc.name..' | Tavnazian Safehold ('..tav..')' end
     local row=M.find(npc.name,npc.zone)
     local zone=zone_names[npc.zone] or ('Zone '..tostring(npc.zone))
     if row then return row.name..' | '..zone..' ('..(row.grid or row.location)..')' end

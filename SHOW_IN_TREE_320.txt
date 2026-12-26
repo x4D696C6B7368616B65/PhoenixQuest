@@ -1,0 +1,7 @@
+PhoenixQuest 0.44.320 — Show in Tree
+- Mission detail, pinned mission, and every mapped quest walkthrough including pinned/item-use detail have Show in Tree.
+- Opens the precise campaign and mission or quest node, selected and scrolled into view, regardless of current journal mission or previous Atlas tab.
+- Quest deep-links clear conflicting temporary Atlas filters to display the whole prerequisite/successor forest.
+- Swaps the regular PQ window for the Atlas to avoid overlapping windows; Open walkthrough still returns to regular PQ.
+- No journal or pin changes. Unknown/out-of-era entries without a tree node are not linked to fictitious nodes.
+- Offline: all 160 missions and 698 quests accepted; real mission and quest detail buttons, actual graph frames at 420/1200px, both round trips, stale filters and selected-vs-current mission. Full clean-install regression suite passed; live Deck not tested.

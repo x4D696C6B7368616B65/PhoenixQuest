@@ -51,8 +51,8 @@ function M.symbol(i,key,c)
     else return false end
     return true
 end
-function M.item(i,id,name)
-    local size=M.size(i)
+function M.item(i,id,name,size)
+    size=size or M.size(i)
     if available(i)<size*3 then return false end -- Text wins at extreme widths.
     local visible=true
     if type(i.IsRectVisible)=='function' then local ok,v=pcall(i.IsRectVisible,{size,size});if ok and v==false then visible=false end end
@@ -60,7 +60,7 @@ function M.item(i,id,name)
     if handle then i.Image(handle,{size,size})
     else
         -- Stable slot while lazy textures warm up; item name never disappears.
-        M.symbol(i,'missing',Theme.colors.muted)
+        if size~=M.size(i) and type(i.Dummy)=='function' then i.Dummy({size,size})else M.symbol(i,'missing',Theme.colors.muted)end
     end
     if name then require('ui_help').tip(i,name)end
     return true
@@ -71,22 +71,23 @@ function M.prefix(i,id,name)
 end
 -- A selectable hit target plus wrapped text: no clipped recipe names and the
 -- original label/ID, selected state and click semantics remain unchanged.
-function M.select(i,label,selected,c,id)
+function M.select(i,label,selected,c,id,picture_size)
     local x,y=point(i.GetCursorPos);local width=available(i);local line=M.size(i)
     if not x or width<line*4 or type(i.SetCursorPos)~='function' or type(i.CalcTextSize)~='function' then
         return require('list_browser_ui').select(i,label,selected,c)
     end
     local title=label:match('^(.-)##') or label
-    local inner=width-line-6
+    local picture=picture_size or line
+    local inner=width-picture-6
     local lines=Layout.lines(title,inner,function(s)return component(i.CalcTextSize(s),'x',1) or #s*line/2 end)
-    local height=math.max(line,#lines*line)
+    local height=math.max(picture,#lines*line)
     i.PushStyleColor(0,{c[1],c[2],c[3],0})
     local clicked=i.Selectable(label,selected,0,{width,height})
     i.PopStyleColor()
     local afterx,aftery=point(i.GetCursorPos)
-    i.SetCursorPos({x,y});M.item(i,id,title)
+    i.SetCursorPos({x,y});M.item(i,id,title,picture)
     i.PushStyleColor(0,c)
-    for n,text in ipairs(lines)do i.SetCursorPos({x+line+6,y+(n-1)*line});(i.TextUnformatted or i.Text)(text)end
+    for n,text in ipairs(lines)do i.SetCursorPos({x+picture+6,y+(n-1)*line});(i.TextUnformatted or i.Text)(text)end
     i.PopStyleColor()
     i.SetCursorPos({afterx or x,aftery or y+height});return clicked
 end

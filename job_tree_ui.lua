@@ -4,6 +4,7 @@ local Tree=require('job_tree')
 local G=require('job_tree_graph')
 local Icon=require('job_tree_icons')
 local SpellDetails=require('job_tree_spell_details')
+local Acquisition=require('job_tree_spell_acquisition')
 local Cards=require('item_catalog_ui')
 local Menu=require('task_menu_ui')
 local Help=require('ui_help')
@@ -43,7 +44,7 @@ local function rgba(c,a)
     return math.floor(c[1]*255)+math.floor(c[2]*255)*256+math.floor(c[3]*255)*65536+math.floor((a or 1)*255)*16777216
 end
 local function text(i,c,s)
-    i.PushStyleColor(0,c);Help.literal(i,s,true);i.PopStyleColor()
+    i.PushStyleColor(0,{c[1],c[2],c[3],c[4] or 1});Help.literal(i,s,true);i.PopStyleColor()
 end
 local function point(a,b)
     if type(a)=='number' then return a,b end
@@ -109,7 +110,8 @@ local function row_scale(i,g,z,zx)
         if not meta then
             meta=1
             for _,v in ipairs({'Lv 75 / Learned','Lv 75 / Set spells','Lv 75 / Unlock avatar','Lv 75 / Not learned',
-                'Lv 75 / Pact: Ward','Lv 75 / Die required','Lv 75 / Astral Flow','Lv 75 / Quest unlock'})do
+                'Lv 75 / Pact: Ward','Lv 75 / Die required','Lv 75 / Astral Flow','Lv 75 / Quest unlock',
+                'Lv 75 / Learnable','Lv 75 / Need +247 skill','Lv 75 / Skill ?'})do
                 meta=math.max(meta,#lines(i,v,label_width))
             end
             by_width[n.w]=meta
@@ -256,7 +258,9 @@ local function toolbar(i,ctx,m)
     end
     local w=Menu.region(i,400,300)
     if w>=485 then i.SameLine() end
-    text(i,c.muted,'A dim check means learned before this job can cast it.')
+    if m.job=='BLU' then
+        text(i,c.muted,'Lv = cast level. Learnable = current Blue Magic skill meets requirement; not guaranteed.')
+    else text(i,c.muted,'A dim check means learned before this job can cast it.') end
     return g
 end
 
@@ -279,7 +283,7 @@ local function copy_for_node(ctx,s,g,n)
             confirmed and 'Your reported BLU set includes this combination.' or 'Projected result of the example, not a claim that it is active.'
     end
     local r=n.row
-    local label,color,_,known=Tree.status(ctx,r,s)
+    local label,color,_,known,learning=Tree.status(ctx,r,s)
     local status,count
     if known==false then status,count=Tree.scroll(ctx,r,s,false)end
     local suffix=({['Merit required']='Merit',['Main job only']='Main only'})[label] or label
@@ -291,7 +295,7 @@ local function copy_for_node(ctx,s,g,n)
         meta=n.cost and ('SET / +'..n.weight..' weight') or 'Lv '..r.level..' / SET'
         label='Equipped in BLU set'
     end
-    local secondary
+    local secondary=learning
     if status then secondary=scroll_long[status]:format(count or 0) end
     return r.name,meta,ink[color] or lanes[r.lane],nil,known,secondary
 end
@@ -476,7 +480,8 @@ local function inspector(i,ctx,m,s,g,n)
     if r.usage and r.usage~=r.detail then text(i,c.muted,r.usage) end
     if secondary then text(i,c.muted,secondary) end
     if r.spell and r.spell.kind=='blue' then
-        if learned~=true then text(i,c.muted,require('blue_learning_sources').summary(r.spell)) end
+        text(i,c.muted,require('blue_learning_sources').summary(r.spell))
+        if i.CollapsingHeader then require('blue_learning_sources_ui').draw(i,c,r.spell,'job_tree')end
         if n.cost then text(i,c.muted,n.cost..' set pts / +'..n.weight..' trait weight') end
     elseif r.spell and r.spell.method=='avatar' and learned~=true then
         text(i,c.muted,r.key=='spell:296' and 'Carbuncle comes with the Summoner unlock.' or 'Recruit this avatar through its quest or trial.')
@@ -512,9 +517,38 @@ local function inspector(i,ctx,m,s,g,n)
         if s.owner and (pinned or learned~=true) and button(pinned and 'Unpin' or 'Pin goal','job_graph_pin')then
             if require('progression').edit(ctx.config,r.key,'pin',s.job) and ctx.save then ctx.save()end
         end
-        if learned==false and r.spell.item_id and ctx.open_item and button('Scroll sources','job_graph_item')then
-            if ctx.config.visible then ctx.config.visible[1]=true end
-            ctx.open_item(r.spell.item_id)
+        if r.spell.item_id and (ctx.open_item_source or ctx.open_item) and button('All item sources','job_graph_item')then
+            if ctx.open_item_source then ctx.open_item_source(r.spell.item_id,nil,nil,nil)
+            else if ctx.config.visible then ctx.config.visible[1]=true end;ctx.open_item(r.spell.item_id)end
+            return
+        end
+    end
+    if r.spell and r.spell.method=='scroll' and r.spell.item_id then
+        local a=Acquisition.get(r.spell)
+        i.Separator();text(i,c.accent,'HOW TO GET THE SCROLL')
+        if a.acquisition==0 then text(i,c.muted,'Acquisition source not mapped. This does not establish exclusivity.') end
+        text(i,c.muted,'Mapped references, not guarantees. NPC prices / stock and loot rates may vary.')
+        local count=#a.rows
+        if a.battles>0 then text(i,c.muted,a.battles..' verified fight reward source(s)')end
+        local expanded=count<=4 or (i.CollapsingHeader and i.CollapsingHeader('Show all '..count..' acquisition references##jt_acquire_'..a.item_id))
+        local preview,seen_types={},{};local shown=0
+        for j,source in ipairs(a.rows)do
+            local typ=source.kind=='battle' and 'battle' or source.source_kind
+            if shown<4 and not seen_types[typ] then seen_types[typ]=true;preview[j]=true;shown=shown+1 end
+        end
+        for j=1,count do if shown>=4 then break end;if not preview[j]then preview[j]=true;shown=shown+1 end end
+        for j,source in ipairs(a.rows)do
+            if preview[j] or expanded then
+                local typ=source.kind=='battle' and source.group:upper() or source.source_kind
+                text(i,c.accent,(typ or 'Source')..': '..(source.name or 'Unknown'))
+                local detail=require('source_notes_ui').compact(source.detail)
+                local loc=source.location or source.zone or ''
+                if loc~='' or detail~='' then text(i,c.muted,loc..(loc~='' and detail~='' and ' | ' or '')..detail)end
+                local label=source.kind=='battle' and 'Open fight in Atlas' or source.source_kind=='Vendor' and 'Open vendor detail' or
+                    (source.source_kind=='Monster' or source.source_kind=='NM') and 'Open monster drops' or 'Open source details'
+                local cb=source.kind=='battle' and ctx.open_battle_reward or source.kind=='item' and (ctx.open_item_source or ctx.open_item)
+                if cb and i.SmallButton(label..'##jt_source_'..a.item_id..'_'..j) then Acquisition.open(ctx,source);return end
+            end
         end
     end
 end
@@ -614,6 +648,9 @@ function M.draw(i,ctx)
         local line_text=(s.level and ('Lv '..s.level) or 'Level unknown')
         if s.active then line_text=line_text..'  /  Active '..s.slot..' Lv '..s.active end
         text(i,Theme.colors.accent,line_text)
+        if m.job=='BLU' and s.slot=='main' then
+            text(i,Theme.colors.muted,s.blue_skill and ('Blue Magic skill (last reported): '..s.blue_skill) or 'Blue Magic skill: ? (open game Skills menu)')
+        end
         local data=Tree.data[m.job]
         if data.quest and not s.level and ctx.open_quest and i.SmallButton(data.quest_name..'##job_graph_unlock')then
             if ctx.config.visible then ctx.config.visible[1]=true end

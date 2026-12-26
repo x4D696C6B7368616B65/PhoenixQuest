@@ -9,7 +9,10 @@ function M.scan(inv)
         local ok,err=pcall(function()
             local capacity=inv:GetContainerCountMax(bag[1])
             if type(capacity)~='number' or capacity<0 or capacity>80 or capacity%1~=0 then error('container unavailable') end
-            if bag[1]==0 and capacity==0 then error('inventory not available') end
+            if bag[1]==0 then
+                if capacity==0 then error('inventory not available') end
+                counts._main_capacity=capacity
+            end
             for slot=1,capacity do
                 local item=inv:GetContainerItem(bag[1],slot)
                 if item and item.Id and item.Id>0 and item.Count and item.Count>0 then

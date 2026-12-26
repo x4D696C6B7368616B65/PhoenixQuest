@@ -121,7 +121,7 @@ end
 function M.row(c,row,v)
     if not v.preview then return row end
     local out={};for k,value in pairs(row)do out[k]=value end
-    out.objective=v.step.title;out.step_id=v.step.id;out.hint=v.step.hint;out.wait_label=nil;out.alt_label=nil
+    out.objective=v.step.title;out.step_id=v.step.id;out.detail=v.step.text;out.hint=v.step.hint;out.wait_label=nil;out.alt_label=nil
     if row.kind=='seasonal'then
         local s=require('seasonal');out.location=s.destination(s.by_key[row.key],v.step,require('travel').live.zone,s.ensure(c).adjacent[1])
     else out.location=require('quest_steps').location(v.step)end

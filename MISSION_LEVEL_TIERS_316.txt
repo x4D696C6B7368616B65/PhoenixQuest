@@ -1,0 +1,22 @@
+PhoenixQuest 0.44.316 — mission progression level bands
+Full replacement for 0.44.315. No split archive/patch.
+
+Atlas > Missions (/pq missiontree or /pq atlas cop etc.)
+Six campaigns, 160 existing missions, 33 consecutive level/access bands.
+Level guidance is a planning recommendation, not a new eligibility rule.
+The existing connected mission graph and its required/optional branches,
+journal completion, party history, rewards and walkthroughs are retained.
+All three Promyvion battles remain parallel with their required join.
+Exact era cap labels are conditional on live server configuration:
+Phoenix public source 197a6cf3092fa21bb08c41b8a24c1358b875bed0,
+modules/era/lua/battlefields/mission_level_caps.lua. Base scripts use
+configured MAX_LEVEL; this release does not independently read live caps.
+Minotaur retains clear Lv40 party readiness and Lv46–48 enemy warning.
+Broad level ranges for the other story stretches are editorial planning
+guidance, not verified entry minimums, guaranteed solo levels or server
+mechanics. Story travel, gear, quest and key-item gates remain independent.
+
+Offline readiness/geometry tests cover 160 missions, all six campaigns,
+33 bands, four window widths, cap labels and branch topology. Actual host
+atlas navigation, battlefield receipts and item acquisition tests passed.
+Physical Steam Deck / live Ashita remains unverified.

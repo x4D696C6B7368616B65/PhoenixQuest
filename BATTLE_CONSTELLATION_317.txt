@@ -1,0 +1,32 @@
+PhoenixQuest 0.44.317 — Battle Atlas constellation and details
+One complete replacement ZIP. Retains all files and changes from .316.
+
+Atlas > Battles (/pq atlas bcnm, /pq atlas ksnm, /pq atlas enm, etc.)
+- Replaces old card grid with actual Job Tree-like circular sigils, connected
+  tier rail, measured text, and exact separate LEVEL 20, 30, 40, 50 and 60
+  cap bands. KSNM/ENM use exact capped or uncapped/server-cap categories;
+  Assault uses actual rank, Nyzul uses floor bands and adjacent progression.
+- Every orb is independently selectable; guide lines are level membership,
+  not fabricated unlock prerequisites. Green means confirmed clear or saved
+  checkpoint, gold manual result. Shows seal count, party cap, verified
+  featured rewards and additional reward count, plus matched solo/duo wins
+  where applicable. Full rewards visible from selected details only.
+- Clicking a node opens a full-width, single scrollable detail view, with
+  its title outside the scroll region and an explicit Back to battle tree.
+  No idle inspector or side-by-side clipped child. Closing restores chart
+  scroll/filter. Direct spell reward links open the exact same detail view.
+- Details include full reward list, location/entry/cost, availability, all
+  known individual history, named job/subjob roster evidence, manual notes.
+  Missing or unverified data remains explicitly labeled.
+- Layout/selection only: retains mission trees/readiness, quest progress,
+  reward/party receipts, all original live tracking and saved data behavior.
+
+Offline verification: 232 activities/floors at 4 widths; hit-tested actual
+draw-list orb geometry for all 80 BCNM/KSNM/ENM entries, rendered 2,761
+listed reward lines including all 35 Dropping Like Flies rewards, checked
+detail close and scroll restoration, spell link and fallback, no idle
+inspector, Assault/Nyzul details and supported filters. Actual loaded addon
+/pq atlas bcnm hub callback and detail view tested at 420 and 1200 widths.
+Draw-list previews inspected at 420 and 800 widths. Mission level/branch,
+fight roster, spell navigation and syntax regressions passed.
+Physical Steam Deck / live Ashita remains unverified.

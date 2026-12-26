@@ -1,0 +1,8 @@
+PhoenixQuest 0.44.319 — ToAU staging point registrations
+- Mission tree uses the same owner-bound portal registration ledger as Travel, regardless of current story mission.
+- Five independent nodes show unlocked, not unlocked, or registration unknown. Staging points N/5 jumps to them.
+- Open the normal Whitegate Runic Portal menu to sample all six portal bits without purchasing a warp; Nyzul remains separate from the five mission staging points.
+- Registered field return menus recognized for Azouph, Dvucca, Mamool Ja, Halvung, Ilrusi and both Nyzul portals. First-use offers alone are not receipts.
+- Selected node shows evidence origin; optional explicit manual unlock note reuses Travel's confirmation. Never infer the supply handover from a portal.
+- Source: Phoenix public snapshot 197a6cf3092fa21bb08c41b8a24c1358b875bed0, Immortal Sentries mission scripts, Runic Portal NPC scripts and data, 0x032/0x034 event packets.
+- Offline tests: all 64 masks, seven field menus, wrong-owner/first-use negatives, historical and current mission states, native graph labels, inspector, manual note and navigation. Steam Deck live behavior not tested.

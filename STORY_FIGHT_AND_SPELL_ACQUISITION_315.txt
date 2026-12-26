@@ -1,0 +1,39 @@
+PhoenixQuest .315 — Story fight rosters and spell acquisition links
+Mission and Quest Trees retain authoritative server journal completion separately
+from encounter evidence. Select a story node and open Fight history (mission) or
+expand its quest node / open existing walkthrough. History shows the observed fight,
+date, outcome, main/subjob and levels (where available), entry and victory party.
+Prior journal clears do not contain historical parties; no backfill is invented.
+Matched entry and victory roster is local observation, not a server participant list.
+Helpers/repeats can receive a battlefield win without advancing their personal story.
+Manual fight note controls for missing receipts are separate, self-reported, and do not
+write native quest/mission status, XP, rewards or completion. No polling while idle.
+
+Verified forward observers:
+* 39 mission arena identities, 54 distinct quest arenas plus shared Divine Might
+  mapped once in mission ledger with both quest aliases. Own receipt, zone/index,
+  source actor, entry/exit and terminal parameters validated; incomplete attempts remain unknown.
+* 28 exact open-world targets across four CoP missions and seven quests, including
+  Minotaur, Dalham, Ixghrah, Cryptonberries, Ruaern, A Bitter Past's two NMs,
+  Forge Your Destiny and NIN AF encounters. Only precise owned-current/active
+  quest or mission and killing blow by self or observed same-zone party member.
+  Record individual defeat and party at receipt, not full fight or personal quest clear.
+* ToAU Black Coffin, Shades of Vengeance, Path of Darkness, Nashmeira's Plea use
+  different instance terminal flows, not generic battlefield wins. No automated
+  roster result claimed for those; other unmapped open-world fights manual fallback.
+* Existing BCNM/KSNM/ENM/Assault/Nyzul receipt and loot ledgers retained untouched.
+
+Job Tree spell inspector: actual item-ID acquisition sources for 295 of 298 scroll
+spells (81 additional source-backed spell IDs), 47 distinct atlas destinations,
+37 vendor/zone map references. Select exact fight to open its reward list regardless
+of prior Atlas filters, or exact vendor/monster to show source location, stock/gil
+where known, alternative sources and links to quest rewards. Back to Job Tree
+returns to the selected spell. BLU uses monster-learning routes, not fake scrolls.
+Three unmapped scrolls remain explicitly unknown (Poisonga II, Foe Sirvente,
+Adventurer's Dirge); no assumption of availability or exclusivity.
+Phoenix-pinned source 197a6cf3092fa21bb08c41b8a24c1358b875bed0 and full orb loot
+bad97fd68132cbece5083f75a51b892dc6915b28. Exact NPC maps from vendor location
+references; source-based base/stock prices, not guaranteed live prices.
+Tests use offline registered Ashita callback fixtures, source identity guard tests,
+complete acquisition link resolution and existing atlas render regression. No live game
+or physical Steam Deck observation.

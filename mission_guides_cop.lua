@@ -26,7 +26,7 @@ do
         if step.id~='arrival' then step.warning=entry end
     end
 end
-add(218,{s('elder','Speak to Despachiaire','Tavnazian Safehold','Go to the top floor through the Walnut Door (K-9) and finish Despachiaire’s scene at K-10. Justinius and Liphatte are optional for 2-2.'),s('sewer','Examine the Sewer Entrance','Tavnazian Safehold','After Despachiaire, examine the Sewer Entrance (I-7) on the lowest floor and finish the scene. This completes 2-2 and starts Distant Beliefs.')})
+add(218,{s('elder','Speak to Despachiaire','Tavnazian Safehold','Go to the top floor through the Walnut Door (K-9) and finish Despachiaire’s scene at K-10. Justinius and Liphatte are optional for 2-2.'),s('sewer','Examine the Sewer Entrance','Tavnazian Safehold','After Despachiaire, examine the Sewer Entrance (I-7) on the lowest floor and finish the scene. This completes 2-2 and starts Distant Beliefs. You may decline the subsequent sewer-entry prompt; entering the Aqueducts is part of 2-3, not required to finish 2-2.')})
 add(228,{
 s('brief','Speak to Justinius and enter the aqueducts','Tavnazian Safehold / Phomiuna Aqueducts','Use the Sewer Entrance to travel into the aqueducts.'),
 s('minotaur','Defeat the Minotaur','Phomiuna Aqueducts','Reach and defeat the Minotaur near world x60,z304.','Doom preparation and the safe approach need an era check.'),
@@ -177,14 +177,17 @@ do
     brief.optional=true
     brief.text='You can skip this briefing. The required conversation with Justinius is after the final Ornate Gate scene.'
     local minotaur=row(k,'minotaur')
-    minotaur.text='Enter through the lower-floor Sewer Entrance in Tavnazian Safehold. On Aqueducts map 2, reach the Minotaur near J-3/J-2 (world x60,z304). Get everyone ready before pulling: it can draw in alliance members and immediately use a TP move. Get your own credit for the kill; this is not the mission clear.'
+    minotaur.title='Defeat Minotaur (Lv40 party recommended)'
+    minotaur.hint='NM Lv46–48. Below Lv40? Level up first or bring a capable party; do not solo at Lv33.'
+    minotaur.text='Recommended readiness: Lv40 with a tank, healer and damage dealers. Phoenix data lists the Minotaur at Lv46–48. The Aqueducts are a Lv40-era zone (actual cap depends on server configuration); lower-level players can enter, but are not ready to solo this fight. Bring Sneak/Invisibility, Holy Water and a return method. Enter by the lower-floor Sewer Entrance in Tavnazian Safehold. On Aqueducts map 2, reach J-3/J-2. Get everyone ready before pulling: it can draw in alliance members and immediately use a TP move. Get your own credit for the kill; this is not the mission clear.'
     minotaur.warning='Turn away when the Minotaur readies Mortal Ray, a Doom gaze attack. Carry Holy Water as a backup if Doom lands.'
     local ladder=row(k,'ladder')
     ladder.title='Finish the Wooden Ladder scene at E-8'
     ladder.text='If you already received kill credit, resume here; leaving the Aqueducts does not by itself reset the kill. Pass the Iron Gate at G-8 (world x−71,z60). If closed, trade one Bronze Key, or a Skeleton Key as main-job THF. Use the lower west Wooden Ladder at E-8 (world x−159,z60), not its east-side counterpart. Stand next to it, finish the mission scene, then examine it again to climb.'
     ladder.warning='Main-job THF only for lockpicking; /THF does not count. If you climb without a story scene, recheck your defeat credit and the west ladder.'
     local ornate=row(k,'ornate')
-    ornate.title='Finish the second Ornate Gate scene'
+    ornate.title='Solve the F-8 lamp puzzle; finish second Ornate Gate scene'
+    ornate.hint='Day pairs: Fire/Ice; Ice/Wind; Wind/Earth; Earth/Thunder; Thunder/Water; Water/Fire; Light/Dark on Lightsday or Darksday.'
     ornate.text='After climbing, take the north corridor to the bookshelf room at F-7. Examine the southwest ??? to open the south door into the F-8 lamp passage. Skip the east ???; it leads to a one-way room. On the west wall, the lamps run north to south: Dark, Light, Thunder, Ice, Wind, Water, Earth, Fire. Two players can each take one lamp and light them together. If solo, light the second lamp while the first is still lit (about 7 seconds), then cross the west passage while it stays open (about 15 seconds). Use the farther-west Ornate Gate (world x−99,z60) and finish the scene; opening the passage or using the first gate does not count.'
     ornate.warning='Use the current Vana’diel weekday: Firesday Fire + Ice; Iceday Ice + Wind; Windsday Wind + Earth; Earthsday Earth + Thunder; Lightningday Thunder + Water; Watersday Water + Fire; Lightsday or Darksday Light + Dark.'
     row(k,'report').text='After the second Ornate Gate scene, speak to Justinius upstairs at J-6 in Tavnazian Safehold and finish the cutscene. The next mission is An Eternal Melody.'

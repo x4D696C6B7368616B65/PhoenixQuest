@@ -247,6 +247,8 @@ M.rules['cop-218-invitation-journal']={key='cop:138',steps={'lufaise','safehold'
     reason='The fresh server journal has reached The Lost City. The Safehold completion scene requires the earlier Lufaise arrival scene to have finished.'}
 -- Chapter2 mandatory historical postconditions only. Optional brief and
 -- personal lamp solving are intentionally not inferred from completion.
+M.rules['cop-218-elder-finish']={key='cop:218',steps={'elder'},reason='The exact Despachiaire mission scene 102 finished and the server released it. This is the intermediate briefing, not mission completion.'}
+M.rules['cop-218-elder-prior']={key='cop:218',steps={'elder'},reason='The exact follow-up Despachiaire scene 106 with parameter 1 or Sewer Entrance scene 103 is offered only after the elder briefing finished.'}
 M.rules['cop-228-lost-city-journal']={key='cop:218',steps={'elder','sewer'},
     reason='The fresh server journal has reached Distant Beliefs after the elder briefing and Sewer Entrance scene finished.'}
 M.rules['cop-238-distant-beliefs-journal']={key='cop:228',steps={'minotaur','ladder','ornate','report'},
@@ -1215,8 +1217,166 @@ local function windy_bastok_leg_history(c,state,core,context,now)
     if not eligible() or not ready_identity(core,context) or not eligible() then return false end
     return observe(c,'windurst-5-bastok-leg-kasaroro-prior',owner,now)
 end
+-- Nation receipt reconciliation: current and completed packet order varies.
+-- All 60 guides receive an acceptance receipt when their fresh first-clear
+-- mission is active; historical rule application requires the source no longer
+-- being current. This prevents replay's lasting completion bit from rechecking
+-- its current objective. Existing reviewed milestone rules remain unchanged.
+local city_receipts,city_accept={},{}
+local city_route_rules={}
+local city_groups={[0]='sandoria',[1]='bastok',[2]='windurst'}
+M.rules['windurst-11-completed-final-report']={key='windurst:11',steps={'report'},reason='The own Written in the Stars completion bit confirms the historical Zubaba final report, whether Charm of Light or Rusty Dagger route. It does not identify which route or prove possession.'}
+M.rules['sandoria-23-completed-final-report']={key='sandoria:23',steps={'report'},reason='The own Heir to the Light completion bit confirms the historical final Halver scene and rank report, not flag delivery when Inventory was full.'}
+M.rules['sandoria-0-completed-final-report']={key='sandoria:0',steps={'report'},reason='The own Orcish Scouts completion bit confirms the historical finished axe turn-in event. It does not prove current possession or successful trade consumption after mission completion.'}
+M.rules['sandoria-1-completed-final-report']={key='sandoria:1',steps={'report'},reason='The own Bat Hunt completion bit confirms the historical finished guard turn-in scene, not a subsequent repeat or current possession.'}
+do
+    local data=require('mission_data')
+    for _,mission in ipairs(data.rows)do
+        if data.campaign_by_key[mission.group].nation~=nil then
+            local key=mission.key;local guide=Steps.guides[key]
+            city_receipts[key]={}
+            for _,s in ipairs(guide and guide.steps or {})do
+                if s.id=='accept' or mission.id==13 and s.id=='embassy' then
+                    local id='city-journal-accept-'..key
+                    -- Magicite uses the embassy door instead of a gate guard:
+                    -- source onEventFinish 129/130/131 explicitly begins it.
+                    M.rules[id]={key=key,steps={s.id},reason='The fresh own-nation first-clear journal explicitly identifies this mission as current. No prior guard visit, completion, eligibility, item award or later scene is inferred.'}
+                    city_accept[key]=id
+                end
+            end
+        end
+    end
+    -- Only the audited city completion rule family is selected. Optional
+    -- preparations, separate post-log flags and repeat goals remain untouched.
+    for id,r in pairs(M.rules)do
+        if city_receipts[r.key] and id:match('^[a-z]+%-%d+%-completed%-')then
+            city_receipts[r.key][#city_receipts[r.key]+1]=id
+        end
+    end
+    for _,ids in pairs(city_receipts)do table.sort(ids)end
+    -- The branch's own completion bit is not the common 2-3 completion bit.
+    -- It is a durable requirement-satisfied receipt: no claim of personal
+    -- mining, exchange, killing blow, travel, or temporary step-specific KI.
+    for group,firsts in pairs({
+        sandoria={'bastok_first','windurst_first'},
+        bastok={'sandoria_first','windurst_first'},
+        windurst={'sandoria_first','bastok_first'},
+    })do
+        city_route_rules[group]={}
+        local key=group..':5';local guide=Steps.guides[key]
+        for _,route in ipairs(firsts)do
+            local a={'accept','brief',route..'_consul1'};local b={}
+            local second=false
+            for _,s in ipairs(guide.steps)do if s.route==route then
+                if s.id==route..'_consul2' then second=true end
+                if second then
+                    if not s.optional then b[#b+1]=s.id end
+                elseif s.id~=route..'_consul1' then a[#a+1]=s.id end
+            end end
+            local ids={first='city-branch-first-'..group..'-'..route,second='city-branch-second-'..group..'-'..route,
+                entered='city-branch-entered-'..group..'-'..route,entered2='city-branch-entered-second-'..group..'-'..route}
+            city_route_rules[group][route]=ids
+            M.rules[ids.first]={key=key,route=route,steps=a,reason='The individual first-city sub-mission completion bit confirms the server cleared that entire leg. Earlier preparation is no longer required, without claiming individual item acquisition, travel, or who delivered the killing blow.'}
+            M.rules[ids.second]={key=key,route=route,steps=b,reason='The individual second-city sub-mission completion bit confirms the credited dragon-and-eye route and finished consulate report. The common home report is still required.'}
+            M.rules[ids.entered]={key=key,route=route,steps={'accept','brief',route..'_consul1'},reason='The exact first-city raw mission follows the home letter briefing and accepted consul scene. It does not prove the first-city errand.'}
+            M.rules[ids.entered2]={key=key,route=route,steps={route..'_consul2'},reason='The exact second-city raw mission follows the accepted second-city consul scene. It does not prove the battle briefing, battle or report.'}
+        end
+    end
+end
+local city_epochs=setmetatable({},{__mode='k'})
+local function city_journal_receipts(c,state,core,context,now)
+    local m=type(state)=='table' and state.missions
+    if type(m)~='table' or not integer(now,0,4102444800)
+        or type(context)~='table' or not valid_owner(context.owner)
+        or type(m.current)~='table' or type(m.seen)~='table' or type(m.completed)~='table'
+        or type(m.saved)~='table' then return false end
+    local mode=require('step_detection').ensure(c).mode[1]
+    if mode==0 then return false end
+    local owner,zone=context.owner,context.zone
+    local group=city_groups[m.nation]
+    if not group then return false end
+    local q,current,seen,completed,saved=c.mission_step_detection,m.current,m.seen,m.completed,m.saved
+    local raw,bits,current_gen,done_gen=current[group],completed[group],seen[0xFFFF],seen[0xD0]
+    local all_bits,all_saved={},{}
+    for _,g in pairs(city_groups)do all_bits[g]=completed[g];all_saved[g]=saved[g] end
+    local data=require('mission_data')
+    local canonical=integer(raw,6,9) and 5 or raw
+    local function eligible()
+        if not (state.owner==owner and state.bound_config==c and state.missions==m
+            and context.owner==owner and context.zone==zone and city_groups[m.nation]==group
+            and c.mission_step_detection==q and owners[c]==owner
+            and type(q)=='table' and q.owner==owner and type(q.observations)=='table'
+            and m.current==current and current[group]==raw and integer(raw,0,65535)
+            and (raw==65535 or data.by_key[group..':'..canonical]~=nil)
+            and m.seen==seen and seen[0xFFFF]==current_gen and integer(current_gen,1,2147483647)
+            and seen[0xD0]==done_gen and integer(done_gen,1,2147483647)
+            and m.saved==saved and not saved[group]
+            and m.completed==completed and completed[group]==bits and type(bits)=='string' and #bits==8)then return false end
+        for _,g in pairs(city_groups)do
+            if g~=group and current[g]~=nil or completed[g]~=all_bits[g] or saved[g]~=all_saved[g] then return false end
+        end
+        return true
+    end
+    if not eligible()then return false end
+    local route_record=type(c.mission_steps)=='table' and c.mission_steps[group..':5']
+    local route_selection=type(route_record)=='table' and route_record.route or nil
+    local route_helping=require('mission_assist').helping(c,group..':5')
+    local epoch=city_epochs[c]
+    if epoch and epoch.m==m and epoch.q==q and epoch.owner==owner and epoch.current_gen==current_gen
+        and epoch.done_gen==done_gen and epoch.mode==mode and epoch.raw==raw and epoch.bits==bits
+        and epoch.route==route_selection and epoch.helping==route_helping then return false end
+    if not ready_identity(core,context) or not eligible() then return false end
+    city_epochs[c]={m=m,q=q,owner=owner,current_gen=current_gen,done_gen=done_gen,mode=mode,raw=raw,bits=bits,route=route_selection,helping=route_helping}
+    local function bit(id,mask)mask=mask or bits;return math.floor(mask:byte(math.floor(id/8)+1)/2^(id%8))%2==1 end
+    local changed=false
+    local function apply(id)
+        if id and eligible()then changed=observe(c,id,owner,now,eligible) or changed end
+    end
+    -- Fresh bits also preserve your historical clears from other nations.
+    -- None has an exposed current lane, so no active replay is inferred there.
+    for _,g in pairs(city_groups)do
+        local mask=all_bits[g]
+        if not all_saved[g] and type(mask)=='string' and #mask==8 then
+            for _,mission in ipairs(data.by_group[g])do
+                if (g~=group or mission.id~=canonical) and bit(mission.id,mask)then
+                    for _,id in ipairs(city_receipts[mission.key])do apply(id)end
+                end
+            end
+        end
+    end
+    -- Never invent a replay from an already set bit. Active first-clear
+    -- accepted state is an independent fact from the eventual completion.
+    local key=group..':'..tostring(canonical)
+    if canonical~=65535 and not bit(canonical) then apply(city_accept[key])end
+    if canonical==5 and not bit(5) and not require('mission_assist').helping(c,key) then
+        local firsts=group=='sandoria' and {'bastok_first','windurst_first'}
+            or group=='bastok' and {'sandoria_first','windurst_first'} or {'sandoria_first','bastok_first'}
+        local idx
+        if raw==6 or raw==9 then idx=1 elseif raw==7 or raw==8 then idx=2
+        elseif raw==5 and bit(6)~=bit(7) then idx=bit(6) and 1 or 2 end
+        if idx then
+            local route=firsts[idx];local first_bit=5+idx;local second_bit=idx==1 and 9 or 8
+            -- A contradictory history cannot choose or advance a route.
+            if not bit(idx==1 and 7 or 6) and not bit(idx==1 and 8 or 9) then
+                local record=Steps.record(c,key)
+                if not record.route and mode==2 and eligible()then
+                    if Steps.choose(c,key,route)then changed=true end
+                end
+                if record.route==route then
+                    local rr=city_route_rules[group][route]
+                    if raw==6 or raw==7 then apply(rr.entered)end
+                    if bit(first_bit) and raw~=first_bit then apply(rr.first)end
+                    if raw==8 or raw==9 then apply(rr.entered2)end
+                    if bit(first_bit) and bit(second_bit) and raw==5 then apply(rr.second)end
+                end
+            end
+        end
+    end
+    return changed
+end
 function M.refresh(c,state,core,context,now)
-    local changed=windy_bastok_leg_history(c,state,core,context,now)
+    local changed=city_journal_receipts(c,state,core,context,now)
+    changed=windy_bastok_leg_history(c,state,core,context,now) or changed
     changed=zilart_opening_history(c,state,core,context,now) or changed
     changed=city_checkpoint_history(c,state,core,context,now,'windurst',2,windurst_mid_history) or changed
     changed=city_checkpoint_history(c,state,core,context,now,'sandoria',0,sandoria_late_history) or changed
@@ -1848,124 +2008,10 @@ local function incoming_exact(c,state,event,owner,now,context,core)
     -- completion_progress value, scene start, outgoing choice or zone cannot.
     local lo,hi=e.data:byte(37,38);local section=lo+hi*256
     if section==0xD0 then
-        -- Completion precedes cleared-current. Each nation must independently
-        -- match this fresh packet; never infer completion from current or rank.
-        local Missions=require('missions');local fresh=Missions.new()
-        local m=state.missions
-        if type(context)~='table' or context.owner~=owner or type(m)~='table'
-            or type(m.completed)~='table' or type(m.saved)~='table'
-            or type(m.seen)~='table' or not integer(m.seen[0xD0],1,2147483647)
-            or not Missions.ingest(fresh,e) then return false,true end
-        local completed,saved,seen=m.completed,m.saved,m.seen
-        local generation,zone=seen[0xD0],context.zone
-        local detector,session_owner=c.mission_step_detection,owners[c]
-        local detector_owner=type(detector)=='table' and detector.owner or nil
-        -- Even nonrepeatable history waits on a fresh canonical current lane.
-        -- An inconsistent active-plus-completed receipt is left unknown.
-        local city_current,city_nation=m.current,m.nation
-        local city_generation=seen[65535]
-        local city_san=type(city_current)=='table' and city_current.sandoria
-        local city_bas=type(city_current)=='table' and city_current.bastok
-        local city_win=type(city_current)=='table' and city_current.windurst
-        local receipt={}
-        for _,campaign in ipairs({'sandoria','bastok','windurst','zilart'})do
-            receipt[campaign]={completed=completed[campaign],saved=saved[campaign]}
-        end
-        if not ready_identity(core,context)then return false,true end
-        -- The final native read may re-enter host callbacks. Recheck authority
-        -- and the same receipt after it, with no further native calls before
-        -- applying. Original history families do not require current-mission data;
-        -- newer nonrepeatable families additionally validate that snapshot.
-        if state.owner~=owner or state.bound_config~=c or state.missions~=m
-            or context.owner~=owner or context.zone~=zone
-            or m.completed~=completed or m.saved~=saved or m.seen~=seen
-            or seen[0xD0]~=generation or c.mission_step_detection~=detector
-            or owners[c]~=session_owner
-            or (type(detector)=='table' and detector.owner~=detector_owner)then return false,true end
-        for campaign,prior in pairs(receipt)do
-            if completed[campaign]~=prior.completed or saved[campaign]~=prior.saved then return false,true end
-        end
-        local history_ready=type(city_current)=='table' and m.current==city_current
-            and m.nation==city_nation and seen[65535]==city_generation
-            and integer(city_generation,1,2147483647)
-            and city_current.sandoria==city_san and city_current.bastok==city_bas
-            and city_current.windurst==city_win
-            and ((city_nation==0 and integer(city_san,0,65535) and city_bas==nil and city_win==nil)
-                or (city_nation==1 and integer(city_bas,0,65535) and city_san==nil and city_win==nil)
-                or (city_nation==2 and integer(city_win,0,65535) and city_san==nil and city_bas==nil))
-        local changed=false
-        if history_ready then
-            for _,campaign in ipairs({'sandoria','bastok','windurst'})do
-                local raw=city_current[campaign]
-                if not m.saved[campaign] and m.completed[campaign]==fresh.completed[campaign]
-                    and (raw==nil or raw<5 or raw>9)
-                    and math.floor(fresh.completed[campaign]:byte(1)/32)%2==1 then
-                    changed=observe(c,campaign..'-5-completed-home',owner,now) or changed
-                end
-            end
-        end
-        if not m.saved.bastok and m.completed.bastok==fresh.completed.bastok then
-            local first=fresh.completed.bastok:byte(1)
-            if first%2==1 then changed=observe(c,'bastok-0-completed-history',owner,now) or changed end
-            if math.floor(first/2)%2==1 then changed=observe(c,'bastok-1-completed-history',owner,now) or changed end
-            if history_ready and city_current.bastok~=3 and math.floor(first/8)%2==1 then changed=observe(c,'bastok-3-completed-history',owner,now) or changed end
-            local second=fresh.completed.bastok:byte(2)
-            if history_ready and city_current.bastok~=10 and math.floor(second/4)%2==1 then changed=observe(c,'bastok-10-completed-history',owner,now) or changed end
-            if history_ready and city_current.bastok~=12 and math.floor(second/16)%2==1 then changed=observe(c,'bastok-12-completed-history',owner,now) or changed end
-            if history_ready then
-                for raw=13,22 do
-                    if city_current.bastok~=raw
-                        and math.floor(fresh.completed.bastok:byte(math.floor(raw/8)+1)/2^(raw%8))%2==1 then
-                        changed=observe(c,'bastok-'..raw..'-completed-report',owner,now) or changed
-                    end
-                end
-            end
-        end
-        if not m.saved.windurst and m.completed.windurst==fresh.completed.windurst then
-            local first=fresh.completed.windurst:byte(1)
-            if first%2==1 then changed=observe(c,'windurst-0-completed-first-clear',owner,now) or changed end
-            if math.floor(first/2)%2==1 then changed=observe(c,'windurst-1-completed-first-clear',owner,now) or changed end
-            if math.floor(first/4)%2==1 then changed=observe(c,'windurst-2-completed-first-clear',owner,now) or changed end
-            if math.floor(first/8)%2==1 then changed=observe(c,'windurst-3-completed-first-clear',owner,now) or changed end
-            if math.floor(first/16)%2==1 then changed=observe(c,'windurst-4-completed-first-clear',owner,now) or changed end
-            local second=fresh.completed.windurst:byte(2)
-            if history_ready and city_current.windurst~=10 and math.floor(second/4)%2==1 then changed=observe(c,'windurst-10-completed-report',owner,now) or changed end
-            if history_ready and city_current.windurst~=13 and math.floor(second/32)%2==1 then changed=observe(c,'windurst-13-completed-report',owner,now) or changed end
-            if history_ready and city_current.windurst~=14 and math.floor(second/64)%2==1 then changed=observe(c,'windurst-14-completed-report',owner,now) or changed end
-            if history_ready and city_current.windurst~=15 and math.floor(second/128)%2==1 then changed=observe(c,'windurst-15-completed-report',owner,now) or changed end
-            local third=fresh.completed.windurst:byte(3)
-            if history_ready and city_current.windurst~=17 and math.floor(third/2)%2==1 then changed=observe(c,'windurst-17-completed-report',owner,now) or changed end
-            if history_ready and city_current.windurst~=18 and math.floor(third/4)%2==1 then changed=observe(c,'windurst-18-completed-report',owner,now) or changed end
-            if history_ready and city_current.windurst~=19 and math.floor(third/8)%2==1 then changed=observe(c,'windurst-19-completed-report',owner,now) or changed end
-            if history_ready and city_current.windurst~=20 and math.floor(third/16)%2==1 then changed=observe(c,'windurst-20-completed-report',owner,now) or changed end
-            if history_ready and city_current.windurst~=21 and math.floor(third/32)%2==1 then changed=observe(c,'windurst-21-completed-report',owner,now) or changed end
-            if history_ready and city_current.windurst~=22 and math.floor(third/64)%2==1 then changed=observe(c,'windurst-22-completed-fountain',owner,now) or changed end
-            if history_ready and city_current.windurst~=12 and math.floor(second/16)%2==1 then changed=observe(c,'windurst-12-completed-history',owner,now) or changed end
-        end
-        if not m.saved.sandoria and m.completed.sandoria==fresh.completed.sandoria then
-            local first=fresh.completed.sandoria:byte(1)
-            if history_ready and city_current.sandoria~=3 and math.floor(first/8)%2==1 then changed=observe(c,'sandoria-3-completed-report',owner,now) or changed end
-            if first%2==1 then changed=observe(c,'sandoria-0-completed-first-clear',owner,now) or changed end
-            if math.floor(first/2)%2==1 then changed=observe(c,'sandoria-1-completed-first-clear',owner,now) or changed end
-            if math.floor(first/4)%2==1 then changed=observe(c,'sandoria-2-completed-first-clear',owner,now) or changed end
-            if math.floor(first/16)%2==1 then changed=observe(c,'sandoria-4-completed-first-clear',owner,now) or changed end
-            local second=fresh.completed.sandoria:byte(2)
-            if math.floor(second/4)%2==1 then changed=observe(c,'sandoria-10-completed-first-clear',owner,now) or changed end
-            if math.floor(second/8)%2==1 then changed=observe(c,'sandoria-11-completed-first-clear',owner,now) or changed end
-            if math.floor(second/16)%2==1 then changed=observe(c,'sandoria-12-completed-first-clear',owner,now) or changed end
-            if math.floor(second/32)%2==1 then changed=observe(c,'sandoria-13-completed-first-clear',owner,now) or changed end
-            if math.floor(second/64)%2==1 then changed=observe(c,'sandoria-14-completed-scenes',owner,now) or changed end
-            if history_ready and city_current.sandoria~=15 and math.floor(second/128)%2==1 then changed=observe(c,'sandoria-15-completed-report',owner,now) or changed end
-            local third=fresh.completed.sandoria:byte(3)
-            if history_ready and city_current.sandoria~=16 and third%2==1 then changed=observe(c,'sandoria-16-completed-report',owner,now) or changed end
-            if history_ready and city_current.sandoria~=20 and math.floor(third/16)%2==1 then changed=observe(c,'sandoria-20-completed-handoff',owner,now) or changed end
-            if history_ready and city_current.sandoria~=17 and math.floor(third/2)%2==1 then changed=observe(c,'sandoria-17-completed-report',owner,now) or changed end
-            if history_ready and city_current.sandoria~=18 and math.floor(third/4)%2==1 then changed=observe(c,'sandoria-18-completed-report',owner,now) or changed end
-            if history_ready and city_current.sandoria~=19 and math.floor(third/8)%2==1 then changed=observe(c,'sandoria-19-completed-report',owner,now) or changed end
-            if history_ready and city_current.sandoria~=21 and math.floor(third/32)%2==1 then changed=observe(c,'sandoria-21-completed-report',owner,now) or changed end
-            if history_ready and city_current.sandoria~=22 and math.floor(third/64)%2==1 then changed=observe(c,'sandoria-22-completed-report',owner,now) or changed end
-        end
-        return changed,true
+        local Missions=require('missions');local fresh=Missions.new();local m=state.missions
+        if type(m)~='table' or type(m.completed)~='table' or not Missions.ingest(fresh,e) then return false,true end
+        for _,g in pairs(city_groups)do if m.completed[g]~=fresh.completed[g] then return false,true end end
+        return city_journal_receipts(c,state,core,context,now),true
     end
     if section==0x80 then
         local Missions=require('missions');local snapshot=Missions.new()
@@ -2121,7 +2167,22 @@ end
 -- project its known ancestor history. Never replay/synthesize an earlier packet,
 -- mutate current state, or run current-only NPC/branch evidence at another node.
 function M.incoming(c,state,event,owner,now,context,core)
+    local city=false
+    if valid_owner(owner) and state and state.owner==owner and state.bound_config==c and type(context)=='table' and context.owner==owner then
+        local e=require('packet_event').read(event)
+        if e and e.id==0x056 and e.size==40 then
+            local lo,hi=e.data:byte(37,38)
+            if lo+hi*256==0xFFFF then
+                local Missions=require('missions');local fresh=Missions.new();local m=state.missions
+                if Missions.ingest(fresh,e) and m and m.nation==fresh.nation and city_groups[m.nation]
+                    and m.current[city_groups[m.nation]]==fresh.current[city_groups[m.nation]] then
+                    city=city_journal_receipts(c,state,core,context,now)
+                end
+            end
+        end
+    end
     local exact,terminal=incoming_exact(c,state,event,owner,now,context,core)
+    exact=exact or city
     -- D0 cannot project CoP ancestry. Do not perform another native identity
     -- callback after the completed-journal receipt has already been decided.
     if terminal then return exact end
@@ -2145,6 +2206,19 @@ function M.incoming(c,state,event,owner,now,context,core)
         changed=applied or changed
     end
     return changed or exact
+end
+-- Scoped in-zone completion observer, sharing the normal suggest/auto/undo path.
+function M.observe_dialogue(c,rule_id,owner,now)
+    if not M.rules[rule_id] or not rule_id:match('^dialogue%-') then return false end
+    return observe(c,rule_id,owner,now)
+end
+function M.lost_city_incoming(c,state,e,ctx,now)
+    return require('cop_lost_city_detection').incoming(c,state,e,ctx,now,function(rule)
+        return observe(c,rule,ctx.owner,now)
+    end)
+end
+function M.lost_city_outgoing(c,state,e,ctx,now)
+    require('cop_lost_city_detection').outgoing(c,state,e,ctx,now)
 end
 -- Keep this observer separate from the existing mission evidence semantics.
 -- A single completed snapshot can carry independent receipts; do not stop at

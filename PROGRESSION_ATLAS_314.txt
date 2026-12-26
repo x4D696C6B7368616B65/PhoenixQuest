@@ -1,0 +1,39 @@
+PhoenixQuest 0.44.314 — unified native Progression Atlas
+Use /pq atlas for one window: Missions | Quests | Battles. /pq atlas cop opens CoP
+directly; /pq missiontree, /pq questtree and /pq atlas bcnm|ksnm|enm|assault|nyzul
+are shortcuts to the corresponding tabs, not overlapping windows. Prior .313 tracking retained.
+Tabs preserve their selections and filters during navigation. Walkthrough opens the
+corresponding existing guide; browsing itself never changes quest/mission completion.
+
+Missions: true connected skill-style orb graph, vertical progression with explicit
+forks and convergence gates. The three Promyvions are horizontal siblings; first
+new Light begins 1-3 and ALL THREE required for Lufaise. And/or/ordered semantics
+for Road Forks, Three Paths, city Rank 2, Magicite, Ark Angels / Divine Might,
+Immortal Sentries and sequential airship encounter; optional city bypass routes.
+No missing player branch history is inferred. 
+Quests: all 698 catalog nodes available on a continuous scroll canvas. No pagination
+or split catalog/graph. All / Completed / Not completed / Unknown filters follow
+actual journal bits, with saved positives and stale negatives distinguished.
+Verified quest chains drawn with directed links; expanded nodes show inline
+requirements/rewards and walkthrough link. Missing links ≠ no requirements.
+Battles: narrow single scrolling list with inline same-frame selection details;
+wide layout keeps inspector visible, always recalculates selected details on click.
+Solo and duo badges/filters limited to orb/ENM content; Nyzul/Assault retain party
+history but no solo/duo achievement filter. Battle types have no fake dependencies.
+Nyzul uses connected sequential floor progression, real status only.
+
+Orb loot catalog: all 62 pinned encounter sources reviewed, 2,564 distinct reward
+listings across fights. Dropping Like Flies lists 35 possible source rewards (including
+gil), not the former four sample items. All 61 seal-orb fight tables use literal
+content/battlefield.loot entries, omit NONE and deduplicate same items; Monarch's Orb
+uses Bahamut_2 enemy drops from pinned Riverne mobs source, including grouped choices.
+Source: https://github.com/phoenixffxi/Phoenix/tree/bad97fd68132cbece5083f75a51b892dc6915b28/scripts/battlefields
+https://github.com/phoenixffxi/Phoenix/blob/bad97fd68132cbece5083f75a51b892dc6915b28/data/zones/riverne_site_b01/mobs.yaml
+Possible rewards do not establish receipt, guarantee, or independent drop rate.
+ENM/Assault/Nyzul existing labeled source references retained; Nyzul default locked
+and deployed config unverified. No live client testing available in this environment.
+
+Offline tests: actual registered command callback, one-window hub tabs/navigation,
+all quest scroll/filter tests including late scrolling selection, all six mission
+graph geometries with real branch/join edges, narrow and wide fight detail visibility
+(including all 35 Dropping Like Flies rewards), prior tracking modules retained.

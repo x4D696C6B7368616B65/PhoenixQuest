@@ -1,0 +1,37 @@
+PhoenixQuest .44.311 walkthrough audit (2026-12-25 UTC)
+Baseline .44.310; full replacement package, includes all prior modules.
+
+Mission validation (offline Ashita callback simulation, not live game):
+- 160 mission entries, including 60 national missions, current/completed journal state.
+- 120 national mission acceptance/completion sequences across both packet orders.
+- All six Rank 2 destination orders: first consulate and sub-mission, second
+  consulate and battle report, final home report. No common completion inferred
+  until the actual common completion bit.
+- 125 reviewed first-clear successor alternatives (city/Zilart/ToAU), 375 tests
+  for packet order and reload; 33 CoP transitions retained. Replay, helper,
+  skipped, foreign-owner and stale cache cases are rejected.
+- MogJournal hidden is UI visibility, not unpin. City NONE/waiting-between-
+  missions card does not mark unaccepted assignments as current.
+
+Quest validation:
+- 485 authored quest guides checked against fresh available/active/completed/
+  active-cleared journal sections at the registered addon packet callback.
+- 76 exact dialogue fixtures; 18 additional source-reviewed scenes, 11 journal
+  rule entries, 9 key-item evidence rules, 3 prerequisite-aware suggestions.
+- Exact later evidence can retire obsolete navigation without inventing personal
+  travel/kill credit. Reward tails remain distinct from quest completion.
+- Private server progress values and unobservable steps remain manual rather
+  than guessed. Historical completion is not proof of repeat-run completion.
+
+Location validation:
+- 3,228 authored guide-step destinations examined; 413 updated in this release
+  (388 source-linked and 25 repeated exact same-target destinations).
+- 2,538 labels include a map grid, 690 do not (some legitimate no-map zones,
+  menus, multiple-choice guards, variable spawn areas and named landmarks).
+- No raw-coordinate-only primary location labels detected by the audit.
+- Six approximate spawn-region labels retained and explicitly identified.
+- 272 non-grid navigation/combat/landmark candidates remain for individual
+  source review; these are not necessarily incorrect or missing locations.
+- Published sources and server coordinates are not live gameplay verification.
+ 
+Native Ashita v4/Steam Deck behavior remains to be confirmed on device.

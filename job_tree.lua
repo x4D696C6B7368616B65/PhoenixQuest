@@ -108,6 +108,14 @@ function M.sample(ctx,job,live)
         elseif live.sub_job==id and int(live.sub_level,1,live.main_level)then
             o.active=live.sub_level;o.slot='sub'
         end
+        if job=='BLU' and o.slot=='main' then
+            local bound,snapshot=require('combat_skills').active(ctx.config)
+            if bound and bound.owner==live.owner and bound.zone==live.zone and bound.main_job==live.main_job
+                and bound.main_level==live.main_level and bound.sub_job==live.sub_job and bound.sub_level==live.sub_level then
+                local skill=snapshot and snapshot.values and snapshot.values[43]
+                if skill and int(skill.value,0,32767) then o.blue_skill=skill.value end
+            end
+        end
     end
     return o
 end
@@ -144,6 +152,29 @@ function M.scroll(ctx,row,s,known)
     if #c._unavailable>0 then return 'partial' end
     return 'missing'
 end
+-- Phoenix live blueutils.cpp TryLearningSpells: BLU main, effective skill
+-- >= spell-level BLU cap minus 29. No separate job-level or casting gate.
+local Skills=require('mastery_data')
+function M.blue_learning(row,s)
+    local r=row and row.spell
+    if not r or r.kind~='blue' or not int(row.level,1,75) then return nil end
+    local caps=Skills.caps[row.level]
+    local rank=Skills.ranks[43][16]
+    local cap=caps and caps[rank]
+    if not int(cap,0,32767) then return nil end
+    local need=math.max(0,cap-29)
+    local hint='Learn: Blue Magic skill '..need..' (spell cap '..cap..' minus 29, minimum 0).'
+    if s.slot~='main' or s.job~='BLU' then return 'Not learned','muted',hint..' Switch to BLU main to learn.' end
+    if not int(s.blue_skill,0,32767) then
+        return 'Skill ?','muted',hint..' Open the in-game Skills menu to load current skill.'
+    end
+    hint=hint..' Last reported working skill: '..s.blue_skill..'.'
+    if s.blue_skill>=need then
+        return 'Learnable','accent',hint..' Skill met; the move must be used and the enemy defeated. Learning is not guaranteed.'
+    end
+    local short=need-s.blue_skill
+    return 'Need +'..short..' skill','muted',hint..' '..short..' more skill needed.'
+end
 function M.status(ctx,row,s)
     if not s.owner or owner(ctx)~=s.owner then s={} end
     local lv=s.level
@@ -164,6 +195,8 @@ function M.status(ctx,row,s)
         if row.merit and value==false then return 'Merit required',below and 'muted' or 'amber',source,false end
         if source=='Personal note' then return 'Noted',below and 'muted' or 'accent',source end
         if value==false then
+            local label,color,detail=M.blue_learning(row,s)
+            if label then return label,color,source,false,detail end
             local label=row.spell.method=='avatar' and 'Unlock avatar' or 'Not learned'
             return label,below and 'muted' or 'amber',source,false
         end

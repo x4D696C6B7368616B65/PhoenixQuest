@@ -2,7 +2,7 @@
 local M={}
 local generic="Use BLU as main job and meet the learning skill requirement. Witness the move and defeat the enemy; learning is not guaranteed. Listed level is the casting level, not a safe camp level."
 local paragraphs={
-    "Use BLU as your main job with sufficient Blue Magic skill. Let the enemy use the matching move—not merely ready it.",
+    "Use BLU as your main job. Your effective Blue Magic skill must be at most 29 points below the spell's casting-level skill cap. Let the enemy use the matching move—not merely ready it.",
     "Stay alive and nearby when you or your party/alliance receive defeat credit. You need not be hit or land the final blow.",
     "Call for Help prevents learning from that defeat. Learning is not guaranteed. Listed levels are casting levels, not safe camp levels.",
 }

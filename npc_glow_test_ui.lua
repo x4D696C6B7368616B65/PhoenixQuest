@@ -5,7 +5,7 @@ local Theme=require('theme')
 local Travel=require('npc_travel_glow')
 local M={}
 local colors={teal={.27,.94,.77,1},gold={1,.77,.27,1},blue={.32,.74,1,1},gray={.62,.66,.73,1},none={.68,.71,.76,1}}
-local labels={teal='Teal | Travel available',gold='Gold | Quest start',blue='Blue | Pinned step',gray='Gray | Known blocker',none='No glow'}
+local labels={teal='Mint | Travel available',gold='Gold | Quest start',blue='Blue | Pinned step',gray='Gray | Known blocker',none='No glow'}
 M.names={'Quest offer takes priority','Pinned step goes first','Known blocker','Order unclear','Zoning / stale context','Nanaa Mihgo: tied scenes'}
 local travel_examples={
     {'Rottata: registered outpost, foreign control','Rottata | Port Windurst','outpost_out',

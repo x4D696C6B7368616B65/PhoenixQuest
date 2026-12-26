@@ -469,6 +469,7 @@ local function step_list(imgui,ctx,key,s,view)
 end
 function M.draw(imgui,ctx,key,options)
     Theme.select(ctx.config);options=options or {}
+    if require('show_in_tree_ui').draw(imgui,ctx,'quest',key)then return end
     local view=M.state(ctx.config,key)
     local s=Steps.status(ctx.config,ctx.state,key)
     if later_reference(imgui,ctx,key,s) then
@@ -521,6 +522,7 @@ function M.draw(imgui,ctx,key,options)
         if selected then imgui.PopStyleColor() end
     end
     wrapped(imgui,muted,s.label..' | '..s.done..'/'..s.total..' Steps Checked')
+    if view.panel=='Overview' then require('story_fight_history_ui').draw(imgui,ctx,key) end
     if s.total>0 then imgui.ProgressBar(s.done/s.total,{-1,8},'') end
     if button(imgui,'Reference / unverified','quest_help_'..key) then view.panel='Help' end
     Help.tip(imgui,'Help: full sources, level estimates and all cautions. Manual checks and detected evidence are separate from the live journal.')

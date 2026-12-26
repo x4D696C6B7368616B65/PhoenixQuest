@@ -8,7 +8,7 @@ local ListBrowserUI=require('list_browser_ui')
 local Inventory=require('inventory')
 local Categories=require('item_categories')
 local M={search={''},kind={0},weapon={0},sort={0},source_filter={0},page=1,source_page=1,selected=nil}
-local function text(imgui,color,s) imgui.PushStyleColor(0,color);imgui.TextWrapped(s);imgui.PopStyleColor() end
+local function text(imgui,color,s) imgui.PushStyleColor(0,color);Help.literal(imgui,tostring(s),true);imgui.PopStyleColor() end
 -- Shared, measured top controls for the catalog and inventory/recipe browser.
 -- Local widget state is never reset by opening or closing the filter panel.
 local function xvalue(v)
@@ -110,7 +110,7 @@ end
 function M.detail(imgui,ctx,id)
     local r=Catalog.get(id);if not r then return end
     local c=Theme.colors
-    text(imgui,(r.luxury or r.relic_currency) and c.amber or c.accent,r.name..(r.luxury and ' | LUXURY' or '')..Categories.suffix(r.id)..' | #'..r.id)
+    require('item_effects_ui').title(imgui,r.id,r.name..(r.luxury and ' | LUXURY' or '')..Categories.suffix(r.id)..' | #'..r.id,(r.luxury or r.relic_currency) and c.amber or c.accent)
     text(imgui,c.muted,r.kind..(r.rare and ' | Rare' or '')..(r.ex and ' | Exclusive' or '')..' | Stack '..r.stack)
     if r.level then
         text(imgui,c.text,'Lv '..r.level..' | '..W.label(r))
@@ -124,7 +124,7 @@ function M.detail(imgui,ctx,id)
     end
     if r.luxury_note then text(imgui,c.amber,r.luxury_note) end
     if r.learn then text(imgui,c.text,'LEARN: '..r.learn) end
-    if r.stats and r.stats~='' then text(imgui,c.text,r.stats) end
+    require('item_effects_ui').effects(imgui,r.id,r)
     local n=ctx.counts and (ctx.counts[r.id] or 0)
     text(imgui,n and n>0 and c.green or c.muted,(n and ('Owned: '..n) or 'Ownership unknown')..' '..Inventory.location(ctx.counts,r.id))
     require('alt_inventory_ui').item(imgui,ctx,r.id)
@@ -249,7 +249,7 @@ function M.draw(imgui,ctx,hosted)
         ListBrowserUI.gap(imgui,i,(M.page-1)*20+1)
         local r=rows[i]
         if r.luxury or r.relic_currency then imgui.PushStyleColor(0,c.amber) end
-        if ListBrowserUI.select(imgui,r.name..(r.luxury and ' [LUXURY]' or '')..'##catalog_'..r.id,M.selected==r.id) then
+        if require('craft_visual_ui').select(imgui,r.name..(r.luxury and ' [LUXURY]' or '')..'##catalog_'..r.id,M.selected==r.id,(r.luxury or r.relic_currency) and c.amber or c.text,r.id,24) then
             if M.selected~=r.id then M.source_filter={0};M.source_page=1 end
             M.selected=r.id;M.focus=false
         end
